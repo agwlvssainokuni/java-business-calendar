@@ -13,3 +13,23 @@ JUnit テストを、縦軸に条件（IN）と確認事項（OU）、横軸に�
 | [InvariantTest.md](InvariantTest.md) | `InvariantTest` | 14 | 不変条件 1〜6 の性質ベース試験 |
 
 各ファイルの「3. 変換メモ」で、未網羅や `[要確認]` を挙げている。
+
+## 再生成
+
+PCL は `scripts/` の Python スクリプト（標準ライブラリのみ）から生成する。テストを変えたら、該当するスクリプトの
+`rows`（IN / OU 行）・`cols`（列と◯）・`memo` を直してから再生成する。Markdown を直接編集しないこと。
+
+```
+python3 docs/pcl/scripts/generate_all.py        # すべて
+python3 docs/pcl/scripts/reload.py              # 1ファイルだけ
+```
+
+| スクリプト | 生成するファイル |
+| --- | --- |
+| `gen.py` | 共通処理（表の組み立てと検査。◯は末端行だけ、◯のない末端行はエラー） |
+| `spec_examples.py` | `SpecExamplesTest.md` |
+| `business_date.py` | `BusinessDateTest.md` |
+| `error_handling.py` | `ErrorHandlingTest.md` |
+| `definition_validation.py` | `DefinitionValidationTest.md` |
+| `reload.py` | `ReloadTest.md` |
+| `invariant.py` | `InvariantTest.md` |
