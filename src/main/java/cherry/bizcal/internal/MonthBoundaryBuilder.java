@@ -36,10 +36,10 @@ import org.jspecify.annotations.Nullable;
 final class MonthBoundaryBuilder {
 
     /** 締め日の補正で営業日を探す最大日数。 */
-    static final int ADJUST_SEARCH_LIMIT = 366;
+    private static final int ADJUST_SEARCH_LIMIT = 366;
 
     /** 有効範囲の前後で業務年月の境界を探す最大月数。 */
-    static final int MONTH_SEARCH_LIMIT = 120;
+    private static final int MONTH_SEARCH_LIMIT = 120;
 
     /** 締め日を確定できない、または単調でない。メッセージは利用者向け。 */
     static final class BoundaryException extends Exception {
@@ -168,13 +168,13 @@ final class MonthBoundaryBuilder {
     }
 
     /** 業務年月 m の締め日 C(m) の取りうる範囲。 */
-    Bound closing(YearMonth m) throws BoundaryException {
+    private Bound closing(YearMonth m) throws BoundaryException {
         LocalDate ex = closingExceptions.get(m);
         if (ex != null) {
             return Bound.exact(ex);
         }
         ClosingRule rule = monthRule(m).closing();
-        LocalDate raw = rule.day().isEndOfMonth()
+        LocalDate raw = rule.day().endOfMonth()
                 ? m.atEndOfMonth()
                 : m.atDay(Math.min(rule.day().day(), m.lengthOfMonth()));
         return switch (rule.adjust()) {

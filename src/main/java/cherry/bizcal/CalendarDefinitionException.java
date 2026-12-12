@@ -36,11 +36,6 @@ public class CalendarDefinitionException extends BizcalException {
         this.errors = List.copyOf(errors);
     }
 
-    public CalendarDefinitionException(List<DefinitionError> errors, Throwable cause) {
-        super(format(errors), cause);
-        this.errors = List.copyOf(errors);
-    }
-
     /** 見つかったすべてのエラー。 */
     public List<DefinitionError> getErrors() {
         return errors;

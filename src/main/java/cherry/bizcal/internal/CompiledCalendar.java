@@ -78,14 +78,6 @@ public final class CompiledCalendar {
         return dayStart;
     }
 
-    public LocalDate coverageFrom() {
-        return from;
-    }
-
-    public LocalDate coverageTo() {
-        return to;
-    }
-
     // ---- 構造の大きさ ----
 
     /**
@@ -177,7 +169,7 @@ public final class CompiledCalendar {
     // ---- 業務年 ----
 
     /** 業務年 Y の開始月 S(Y)。 */
-    public YearMonth startOfYear(int year) {
+    private YearMonth startOfYear(int year) {
         return years.startOf(year);
     }
 

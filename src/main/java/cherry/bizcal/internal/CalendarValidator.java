@@ -46,10 +46,10 @@ import org.jspecify.annotations.Nullable;
 final class CalendarValidator {
 
     /** 識別子の書式。 */
-    static final Pattern ID_PATTERN = Pattern.compile("[a-z0-9-]+");
+    private static final Pattern ID_PATTERN = Pattern.compile("[a-z0-9-]+");
 
     /** 有効範囲の最大日数（約1000年）。 */
-    static final long MAX_COVERAGE_DAYS = 366L * 1000;
+    private static final long MAX_COVERAGE_DAYS = 366L * 1000;
 
     /**
      * 検証を通ったカレンダーと、構造を作るのに使う値。
@@ -202,7 +202,7 @@ final class CalendarValidator {
             for (int i = 0; i < rules.size(); i++) {
                 ClosingRule c = rules.get(i).closing();
                 int day = c.day().day();
-                if (!c.day().isEndOfMonth() && (day < 1 || day > 31)) {
+                if (!c.day().endOfMonth() && (day < 1 || day > 31)) {
                     error("months.rules[" + i + "].closing.day", "day は 1〜31 または end で指定してください: " + day);
                 }
             }

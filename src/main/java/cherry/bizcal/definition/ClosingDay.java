@@ -35,11 +35,6 @@ public record ClosingDay(int day, boolean endOfMonth) {
         return new ClosingDay(day, false);
     }
 
-    /** 月末なら {@code true}。 */
-    public boolean isEndOfMonth() {
-        return endOfMonth;
-    }
-
     @Override
     public String toString() {
         return endOfMonth ? "end" : Integer.toString(day);

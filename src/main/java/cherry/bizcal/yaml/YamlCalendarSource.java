@@ -50,8 +50,8 @@ import java.util.stream.Stream;
  */
 public final class YamlCalendarSource implements CalendarSource {
 
-    static final String CALENDARS = "calendars";
-    static final String HOLIDAY_SETS = "holiday-sets";
+    private static final String CALENDARS = "calendars";
+    private static final String HOLIDAY_SETS = "holiday-sets";
     private static final String EXTENSION = ".yml";
 
     private final Path basedir;

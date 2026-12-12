@@ -91,14 +91,6 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
         return snapshots.calendar(requireArg(name, "name"));
     }
 
-    private LocalDate today(CompiledCalendar c) {
-        return businessDates.today(c);
-    }
-
-    private LocalDateTime now(CompiledCalendar c) {
-        return businessDates.now(c);
-    }
-
     private static <T> T requireArg(@Nullable T value, String name) {
         if (value == null) {
             throw new IllegalArgumentException(name + " が null です");
@@ -121,7 +113,7 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
     /** カレンダーを1回だけ取得し、その業務日付で計算する。 */
     private <R> R onToday(String name, BiFunction<CompiledCalendar, LocalDate, R> query) {
         CompiledCalendar c = calendar(name);
-        return query.apply(c, today(c));
+        return query.apply(c, businessDates.today(c));
     }
 
     private static LocalDate firstDayOfYearMonth(CompiledCalendar c, LocalDate date) {
@@ -149,7 +141,7 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
 
     @Override
     public LocalDate today(String name) {
-        return today(calendar(name));
+        return businessDates.today(calendar(name));
     }
 
     @Override
@@ -159,7 +151,7 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
 
     @Override
     public LocalDateTime now(String name) {
-        return now(calendar(name));
+        return businessDates.now(calendar(name));
     }
 
     // 業務年月
@@ -509,8 +501,6 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
          * @throws cherry.bizcal.CalendarDefinitionException 定義エラーがある場合（すべてのエラーを含む）
          */
         public DefaultBizcal build() {
-            requireArg(source, "source");
-            requireArg(defaultCalendar, "defaultCalendar");
             requireArg(clock, "clock");
             if (reloadInterval != null && (reloadInterval.isZero() || reloadInterval.isNegative())) {
                 throw new IllegalArgumentException("reloadInterval は正の値で指定してください: " + reloadInterval);

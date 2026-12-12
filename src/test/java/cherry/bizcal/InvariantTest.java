@@ -179,7 +179,7 @@ class InvariantTest {
                 }
             }
             ClosingDay day = rule.closing().day();
-            LocalDate d = day.isEndOfMonth() ? m.atEndOfMonth() : m.atDay(Math.min(day.day(), m.lengthOfMonth()));
+            LocalDate d = day.endOfMonth() ? m.atEndOfMonth() : m.atDay(Math.min(day.day(), m.lengthOfMonth()));
             int step = switch (rule.closing().adjust()) {
                 case NONE -> 0;
                 case FOLLOWING -> 1;
