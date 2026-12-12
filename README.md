@@ -1,0 +1,92 @@
+# business-calendar
+
+業務システムの日付計算を「業務上の暦」に従わせるための Java ライブラリです。
+業務日付・業務日時、締め日で区切る業務年月、開始月で区切る業務年、営業日の判定と計算を、
+1つの窓口 `cherry.bizcal.Bizcal` に集約します。
+
+- Java 21 以上
+- ビルド: Gradle Wrapper（`./gradlew build`）
+- 依存: [SnakeYAML Engine](https://bitbucket.org/snakeyaml/snakeyaml-engine)（YAML の読み込みだけに使用）
+
+## 使い方
+
+```java
+DefaultBizcal bizcal = DefaultBizcal.builder()
+        .source(new YamlCalendarSource(Path.of("conf/bizcal")))  // 定義の供給元
+        .defaultCalendar("tokyo-head")                            // 標準カレンダー
+        .businessDateStore(store)                                 // managed 方式を使う場合
+        .clock(Clock.systemUTC())                                 // 試験では Clock.fixed(...)
+        .reloadInterval(Duration.ofMinutes(5))                    // 一定間隔の変更確認（任意）
+        .listener(result -> { /* 読み直しの通知 */ })
+        .build();                                                 // 定義エラーなら CalendarDefinitionException
+
+bizcal.today();                                        // 業務日付
+bizcal.yearMonth(LocalDate.of(2024, 4, 21));           // 業務年月
+bizcal.lastDayOfYearMonth("osaka", YearMonth.of(2024, 5));
+bizcal.getNextWorkday(3);                              // 業務日付から数えて3番目の営業日
+bizcal.adjust(date, AdjustMethod.FOLLOWING);
+
+bizcal.reload();   // 明示的な読み直し（変更がなければ何もしない）
+bizcal.close();    // 一定間隔の変更確認を止める
+```
+
+すべての問い合わせに、カレンダー名を取る版と取らない版があります。日付・起点日を省略すると、
+そのカレンダーの業務日付を使います（`getNumberOfWorkday` の終点日は省略できません）。
+
+## パッケージ構成
+
+| パッケージ | 内容 |
+| --- | --- |
+| `cherry.bizcal` | 窓口 `Bizcal`、標準実装 `DefaultBizcal`、`AdjustMethod`、例外、読み直しの結果と通知 |
+| `cherry.bizcal.spi` | 拡張点 `CalendarSource`、`BusinessDateStore`（と `InMemoryBusinessDateStore`） |
+| `cherry.bizcal.definition` | 定義のモデル（record）。`CalendarSource` はこのモデルで定義を返す |
+| `cherry.bizcal.yaml` | YAML ファイルの供給元 `YamlCalendarSource` と解析器 |
+| `cherry.bizcal.internal` | 検証と計算済み構造（公開 API ではない） |
+
+## 定義ファイル
+
+```
+{basedir}/
+  calendars/     … カレンダー定義（{id}.yml）
+  holiday-sets/  … 休日セット（{id}.yml）
+```
+
+書式は仕様書どおりです。例は `src/test/java/cherry/bizcal/SpecExamplesTest.java` にあります。
+
+## 実装上の判断
+
+仕様書に明記がない点は次のように決めました。
+
+- **有効範囲の外の営業日に依存する締め日**  
+  締め日の補正（`preceding` / `following`）が有効範囲外の日付に及ぶ場合、営業日かどうかは
+  参照する休日セットの有効範囲の共通部分（休日セットを参照しなければ無制限）の中で判定します。
+  それでも分からない日付は「営業日かもしれないし、そうでないかもしれない」として、締め日の取りうる範囲を求めます。
+  - 範囲内の日付がどの業務年月に属するかが確定しない場合は、定義エラー（仕様書の「実在」）にします。
+    メッセージで、有効範囲の調整か `months.exceptions` での締め日の指定を促します。
+  - 確定はするが値が分からない境界（例: 有効範囲の先頭の業務年月の初日）を問い合わせると、
+    `OutOfCoverageException` になります。
+- **結果が有効範囲外になる問い合わせ**  
+  `firstDayOfYearMonth` などの結果が有効範囲の外になる場合も `OutOfCoverageException` にします
+  （例: 有効範囲が 2020-01-01 から始まり 20日締めなら、業務年月 2020-01 の初日 2019-12-21 は範囲外）。
+- **`managed` 方式での `dayStart`** は定義エラーにします（仕様書の「clock の場合のみ」）。
+  `managed` のカレンダーがあるのに `BusinessDateStore` を設定していない場合も定義エラーです。
+- **先頭の規則の `from`** は指定できません（定義エラー）。
+- **変更の判定**  
+  `CalendarSource.fingerprint()` が前回と同じなら読み込みを省略します。`YamlCalendarSource` は
+  全ファイルの名前と内容の SHA-256 を返します。fingerprint を持たない供給元では、読み込んだ定義を前回と比較します。
+  `reload()` も同じ判定を使い、変更がなければ `UNCHANGED` を返します。
+- **書式エラーと意味のエラー**  
+  書式エラー（YAML の解析、必須項目、未知の項目など）は全ファイル分をまとめて報告します。
+  書式エラーがあると意味の検証（参照、単調性など）には進みません。
+- **`.yaml` 拡張子**のファイルは黙って無視せず、定義エラーにします。
+- **ログ**は `System.Logger` に出力します（SLF4J などへはアプリケーション側でブリッジしてください）。
+
+## 試験
+
+```
+./gradlew test
+```
+
+仕様書の例の確認に加え、`InvariantTest` が乱数で作った定義について、有効範囲内のすべての日付で
+不変条件（分割・往復一致・連続・年と月の整合・営業日の整合・補正）が成り立つこと、
+営業日の計算が素朴な参照実装と一致することを確かめます。

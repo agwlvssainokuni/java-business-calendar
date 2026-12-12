@@ -1,0 +1,242 @@
+package cherry.bizcal;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+
+import java.nio.file.Path;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** 読み込み時の検証。 */
+class DefinitionValidationTest {
+
+    @TempDir
+    Path dir;
+
+    private static final String VALID = """
+            id: test
+            timezone: Asia/Tokyo
+            coverage: {from: 2024-01-01, to: 2025-12-31}
+            businessDate: {source: clock}
+            workdays:
+              weekdays: [MON, TUE, WED, THU, FRI]
+              holidaySets: [jp-national]
+            months:
+              rules: [{closing: {day: 20}}]
+            years:
+              rules: [{startMonth: 4}]
+            """;
+
+    private List<DefinitionError> errors(YamlFixture f) {
+        CalendarDefinitionException e = catchThrowableOfType(CalendarDefinitionException.class,
+                () -> DefaultBizcal.builder().source(f.source()).defaultCalendar("test").build());
+        assertThat(e).as("CalendarDefinitionException が送出されること").isNotNull();
+        return e.getErrors();
+    }
+
+    private YamlFixture fixture(String calendar) {
+        return new YamlFixture(dir).holidaySet("jp-national", YamlFixture.JP_NATIONAL).calendar("test", calendar);
+    }
+
+    @Test
+    void 正しい定義は読み込める() {
+        var b = DefaultBizcal.builder().source(fixture(VALID).source()).defaultCalendar("test").build();
+        assertThat(b).isNotNull();
+    }
+
+    @Test
+    void 未知の項目と必須項目() {
+        var errors = errors(fixture(VALID.replace("businessDate: {source: clock}", "businessDate: {sauce: clock}")));
+        assertThat(errors).extracting(DefinitionError::item)
+                .containsExactlyInAnyOrder("businessDate.sauce", "businessDate.source");
+        assertThat(errors).allSatisfy(e -> assertThat(e.origin()).isEqualTo("calendars/test.yml"));
+    }
+
+    @Test
+    void idとファイル名の不一致() {
+        var f = new YamlFixture(dir).holidaySet("jp-national", YamlFixture.JP_NATIONAL)
+                .calendar("other", VALID);
+        assertThat(errors(f)).extracting(DefinitionError::origin, DefinitionError::item)
+                .contains(org.assertj.core.groups.Tuple.tuple("calendars/other.yml", "id"));
+    }
+
+    @Test
+    void 値の書式() {
+        var errors = errors(fixture("""
+                id: test
+                timezone: Tokyo
+                coverage: {from: 2024-1-1, to: 2025-12-31}
+                businessDate: {source: clock, dayStart: "5:00"}
+                workdays:
+                  weekdays: [MON, Tuesday]
+                  exceptions:
+                    - {date: 2024-02-30, workday: yes}
+                months:
+                  rules: [{closing: {day: 32, adjust: nearest}}]
+                  exceptions:
+                    - {month: 2024-13, closing: 2024-12-15}
+                years:
+                  rules: [{startMonth: 13}]
+                """));
+        assertThat(errors).extracting(DefinitionError::item).containsExactlyInAnyOrder(
+                "timezone", "coverage.from", "businessDate.dayStart", "workdays.weekdays[1]",
+                "workdays.exceptions[0].date", "workdays.exceptions[0].workday",
+                "months.rules[0].closing.day", "months.rules[0].closing.adjust",
+                "months.exceptions[0].month", "years.rules[0].startMonth");
+    }
+
+    @Test
+    void 全ファイルのエラーをまとめて報告する() {
+        var f = fixture(VALID.replace("timezone: Asia/Tokyo", "timezone: Nowhere/City"))
+                .holidaySet("broken", "id: broken\ncoverage: {from: 2024-01-01}\n")
+                .calendar("second", VALID.replace("id: test", "id: second").replace("[MON, TUE, WED, THU, FRI]", "[XYZ]"));
+        var errors = errors(f);
+        assertThat(errors).extracting(DefinitionError::origin).contains(
+                "calendars/test.yml", "calendars/second.yml", "holiday-sets/broken.yml");
+    }
+
+    @Test
+    void 休日セットの参照() {
+        var errors = errors(fixture(VALID.replace("[jp-national]", "[jp-national, unknown, jp-national]")));
+        assertThat(errors).extracting(DefinitionError::item)
+                .containsExactlyInAnyOrder("workdays.holidaySets[1]", "workdays.holidaySets[2]");
+    }
+
+    @Test
+    void 休日セットの有効範囲がカレンダーを覆わない() {
+        var errors = errors(fixture(VALID.replace("to: 2025-12-31", "to: 2031-12-31")));
+        assertThat(errors).singleElement().satisfies(e -> {
+            assertThat(e.item()).isEqualTo("workdays.holidaySets[0]");
+            assertThat(e.message()).contains("覆っていません");
+        });
+    }
+
+    @Test
+    void 営業曜日が空() {
+        var errors = errors(fixture(VALID.replace("[MON, TUE, WED, THU, FRI]", "[]")));
+        assertThat(errors).extracting(DefinitionError::item).containsExactly("workdays.weekdays");
+    }
+
+    @Test
+    void 同じ日付の例外() {
+        var errors = errors(fixture(VALID.replace("holidaySets: [jp-national]", """
+                holidaySets: [jp-national]
+                  exceptions:
+                    - {date: 2024-05-01, workday: true}
+                    - {date: 2024-05-01, workday: false}""")));
+        assertThat(errors).extracting(DefinitionError::item).containsExactly("workdays.exceptions[1].date");
+    }
+
+    @Test
+    void 規則のfrom() {
+        var errors = errors(fixture(VALID
+                .replace("rules: [{closing: {day: 20}}]", """
+                        rules:
+                            - {from: 2023-01, closing: {day: 20}}
+                            - {closing: {day: 20}}
+                            - {from: 2025-04, closing: {day: end}}
+                            - {from: 2025-04, closing: {day: 25}}""")
+                .replace("rules: [{startMonth: 4}]", """
+                        rules:
+                            - {startMonth: 4}
+                            - {from: 2025, startMonth: 1}
+                            - {from: 2024, startMonth: 4}""")));
+        assertThat(errors).extracting(DefinitionError::item).containsExactlyInAnyOrder(
+                "months.rules[0].from", "months.rules[1].from", "months.rules[3].from", "years.rules[2].from");
+    }
+
+    @Test
+    void 締め日が増加しない() {
+        var errors = errors(fixture(VALID.replace("rules: [{closing: {day: 20}}]", """
+                rules: [{closing: {day: 20}}]
+                  exceptions:
+                    - {month: 2024-06, closing: 2024-05-19}""")));
+        assertThat(errors).singleElement().satisfies(e -> {
+            assertThat(e.item()).isEqualTo("months");
+            assertThat(e.message()).contains("厳密に増加");
+        });
+    }
+
+    @Test
+    void 同じ年月の締め日の例外() {
+        var errors = errors(fixture(VALID.replace("rules: [{closing: {day: 20}}]", """
+                rules: [{closing: {day: 20}}]
+                  exceptions:
+                    - {month: 2024-06, closing: 2024-06-18}
+                    - {month: 2024-06, closing: 2024-06-19}""")));
+        assertThat(errors).extracting(DefinitionError::item).containsExactly("months.exceptions[1].month");
+    }
+
+    @Test
+    void 有効範囲外の営業日に依存して締め日が確定しない() {
+        // 休日セットの有効範囲がカレンダーと同じで、2026-01 の締め日（1/20 から前営業日補正）が
+        // 有効範囲外の営業日に依存する。12/31 は休日なので、締め日の候補が範囲内にかかる。
+        var f = new YamlFixture(dir)
+                .holidaySet("short", """
+                        id: short
+                        coverage: {from: 2024-01-01, to: 2025-12-31}
+                        dates: [{date: 2025-12-31}]
+                        """)
+                .calendar("test", VALID.replace("[jp-national]", "[short]")
+                        .replace("{day: 20}", "{day: 20, adjust: preceding}"));
+        var errors = errors(f);
+        assertThat(errors).singleElement().satisfies(e -> {
+            assertThat(e.item()).isEqualTo("months");
+            assertThat(e.message()).contains("2026-01").contains("確定できません");
+        });
+    }
+
+    @Test
+    void 有効範囲外の営業日に依存しても範囲内の答えが変わらなければよい() {
+        // 2025-12-31 は営業日なので、2026-01 の締め日は必ず 2025-12-31 以降
+        var f = new YamlFixture(dir)
+                .holidaySet("short", """
+                        id: short
+                        coverage: {from: 2024-01-01, to: 2025-12-31}
+                        dates: []
+                        """)
+                .calendar("test", VALID.replace("[jp-national]", "[short]")
+                        .replace("{day: 20}", "{day: end, adjust: preceding}"));
+        var b = DefaultBizcal.builder().source(f.source()).defaultCalendar("test").build();
+        assertThat(b.yearMonth(java.time.LocalDate.of(2024, 1, 1))).isEqualTo(java.time.YearMonth.of(2024, 1));
+        // 2023-12 の締め日は範囲外の営業日に依存するので、2024-01 の初日は答えられない
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> b.firstDayOfYearMonth(java.time.YearMonth.of(2024, 1)))
+                .isInstanceOf(OutOfCoverageException.class);
+    }
+
+    @Test
+    void YAMLの暗黙の型に変換しない() {
+        // 引用符なしの日付・数値・真偽値も文字列として読み、書式どおりに解釈する
+        var f = fixture(VALID.replace("businessDate: {source: clock}", "businessDate: {source: clock, dayStart: 05:00}"));
+        var b = DefaultBizcal.builder().source(f.source()).defaultCalendar("test").build();
+        assertThat(b).isNotNull();
+    }
+
+    @Test
+    void managedでdayStartは指定できない() {
+        var errors = errors(fixture(VALID.replace("businessDate: {source: clock}",
+                "businessDate: {source: managed, dayStart: \"05:00\"}")));
+        assertThat(errors).extracting(DefinitionError::item).contains("businessDate.dayStart");
+    }
+
+    @Test
+    void 標準カレンダーが未定義() {
+        var e = catchThrowableOfType(CalendarDefinitionException.class,
+                () -> DefaultBizcal.builder().source(fixture(VALID).source()).defaultCalendar("main").build());
+        assertThat(e.getErrors()).singleElement().extracting(DefinitionError::item).isEqualTo("defaultCalendar");
+    }
+
+    @Test
+    void YAMLの構文エラーと重複キー() {
+        var errors = errors(fixture(VALID + "id: again\n").calendar("bad", "id: [bad\n"));
+        assertThat(errors).extracting(DefinitionError::origin)
+                .containsExactlyInAnyOrder("calendars/test.yml", "calendars/bad.yml");
+    }
+
+    @Test
+    void 拡張子yamlはエラー() {
+        var f = fixture(VALID).write("calendars/extra.yaml", VALID);
+        assertThat(errors(f)).extracting(DefinitionError::origin).containsExactly("calendars/extra.yaml");
+    }
+}

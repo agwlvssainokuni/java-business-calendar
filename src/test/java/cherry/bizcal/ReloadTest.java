@@ -1,0 +1,104 @@
+package cherry.bizcal;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class ReloadTest {
+
+    @TempDir
+    Path dir;
+
+    private static String calendar(String day) {
+        return YamlFixture.calendar("test", "rules: [{closing: {day: " + day + "}}]", "rules: [{startMonth: 4}]");
+    }
+
+    @Test
+    void 読み直し() {
+        var f = new YamlFixture(dir).holidaySet("jp-national", YamlFixture.JP_NATIONAL).calendar("test", calendar("20"));
+        List<ReloadResult> notified = new CopyOnWriteArrayList<>();
+        var b = DefaultBizcal.builder().source(f.source()).defaultCalendar("test").listener(notified::add).build();
+        assertThat(b.lastDayOfYearMonth(YearMonth.of(2024, 5))).isEqualTo("2024-05-20");
+
+        // 変更がなければ読み直さない
+        assertThat(b.reload().status()).isEqualTo(ReloadResult.Status.UNCHANGED);
+
+        // 変更を反映する
+        f.calendar("test", calendar("end"));
+        assertThat(b.reload().status()).isEqualTo(ReloadResult.Status.APPLIED);
+        assertThat(b.lastDayOfYearMonth(YearMonth.of(2024, 5))).isEqualTo("2024-05-31");
+
+        // 検証に失敗したら直前のスナップショットを使い続ける
+        f.calendar("test", calendar("40"));
+        ReloadResult failed = b.reload();
+        assertThat(failed.status()).isEqualTo(ReloadResult.Status.FAILED);
+        assertThat(failed.errors()).extracting(DefinitionError::item).containsExactly("months.rules[0].closing.day");
+        assertThat(b.lastDayOfYearMonth(YearMonth.of(2024, 5))).isEqualTo("2024-05-31");
+
+        assertThat(notified).extracting(ReloadResult::status).containsExactly(
+                ReloadResult.Status.UNCHANGED, ReloadResult.Status.APPLIED, ReloadResult.Status.FAILED);
+    }
+
+    @Test
+    void 一定間隔の変更確認() throws Exception {
+        var f = new YamlFixture(dir).holidaySet("jp-national", YamlFixture.JP_NATIONAL).calendar("test", calendar("20"));
+        CountDownLatch applied = new CountDownLatch(1);
+        try (var b = DefaultBizcal.builder().source(f.source()).defaultCalendar("test")
+                .reloadInterval(Duration.ofMillis(50))
+                .listener(r -> {
+                    if (r.status() == ReloadResult.Status.APPLIED) {
+                        applied.countDown();
+                    }
+                })
+                .build()) {
+            f.calendar("test", calendar("end"));
+            assertThat(applied.await(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(b.lastDayOfYearMonth(YearMonth.of(2024, 5))).isEqualTo("2024-05-31");
+        }
+    }
+
+    @Test
+    void 読み直し中も問い合わせは止まらない() throws Exception {
+        var f = new YamlFixture(dir).holidaySet("jp-national", YamlFixture.JP_NATIONAL).calendar("test", calendar("20"));
+        var b = DefaultBizcal.builder().source(f.source()).defaultCalendar("test").build();
+        AtomicBoolean stop = new AtomicBoolean();
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        try {
+            List<Future<?>> readers = new java.util.ArrayList<>();
+            for (int t = 0; t < 7; t++) {
+                readers.add(pool.submit(() -> {
+                    while (!stop.get()) {
+                        LocalDate last = b.lastDayOfYearMonth(YearMonth.of(2024, 5));
+                        assertThat(last).isIn(LocalDate.of(2024, 5, 20), LocalDate.of(2024, 5, 31));
+                        assertThat(b.getNumberOfWorkday(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 12, 31)))
+                                .isPositive();
+                    }
+                    return null;
+                }));
+            }
+            for (int i = 0; i < 20; i++) {
+                f.calendar("test", calendar(i % 2 == 0 ? "end" : "20"));
+                assertThat(b.reload().status()).isEqualTo(ReloadResult.Status.APPLIED);
+            }
+            stop.set(true);
+            for (Future<?> r : readers) {
+                r.get(10, TimeUnit.SECONDS);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+}
