@@ -1,5 +1,7 @@
 # business-calendar
 
+[![CI](https://github.com/agwlvssainokuni/java-business-calendar/actions/workflows/ci.yml/badge.svg)](https://github.com/agwlvssainokuni/java-business-calendar/actions/workflows/ci.yml)
+
 業務システムの日付計算を「業務上の暦」に従わせるための Java ライブラリです。
 業務日付・業務日時、締め日で区切る業務年月、開始月で区切る業務年、営業日の判定と計算を、
 1つの窓口 `cherry.bizcal.Bizcal` に集約します。
@@ -114,9 +116,14 @@ bizcal.close();    // 一定間隔の変更確認を止める
 ```
 
 - カバレッジは JaCoCo で測定します。
+- GitHub Actions で、プッシュとプルリクエストのたびに `./gradlew build` を実行します（`.github/workflows/ci.yml`）。
+  ミューテーションテストは毎週月曜と手動で実行し、結果の要約を実行結果のページに表示します（`.github/workflows/pitest.yml`）。
 - ミューテーションテストは PIT で行います。実装をわざと少し変えた版（ミュータント）に対してテストが失敗するかを調べ、
   テストの強さを測ります。実行時間を抑えるため、`InvariantTest` の乱数の定義は 40 件に減らします
   （system property `bizcal.invariant.cases`）。
+- `PerformanceTest` が、仕様書の計算量とメモリ量を確かめます。メモリ量は計算済み構造の大きさから決定的に
+  （有効範囲 10 年でビット列 464 バイト・累積和 14,616 バイト）、計算量は同じ問い合わせを有効範囲 1 年と
+  1000 年のカレンダーで比べ、実行時間の比が 10 倍未満であることで確かめます（O(N) なら約 1000 倍）。
 - `OverloadTest` が、56 個の問い合わせメソッドすべてについて、名前の振り分けと業務日付の使い方を確かめます。
 - `ArchitectureTest` が ArchUnit で、パッケージ間の依存関係（`internal` は `engine` からだけ使う、
   YAML の解析は `yaml` パッケージだけ、パッケージ間に循環がない、など）と、全パッケージが `@NullMarked` であること、

@@ -113,6 +113,24 @@ public final class CompiledCalendar {
         return to;
     }
 
+    // ---- 構造の大きさ ----
+
+    /**
+     * 計算済み構造の大きさ。
+     *
+     * @param days              有効範囲の日数 N
+     * @param workdayBitsBytes  営業日のビット列のバイト数（⌈N / 64⌉ × 8）
+     * @param cumulativeBytes   営業日数の累積和のバイト数（(N + 1) × 4）
+     * @param boundaryCount     業務年月の境界（締め日）の数
+     */
+    public record Footprint(int days, long workdayBitsBytes, long cumulativeBytes, int boundaryCount) {
+    }
+
+    /** 計算済み構造の大きさを返す。配列の要素の分だけを数え、オブジェクトのヘッダーなどは含まない。 */
+    public Footprint footprint() {
+        return new Footprint(days, workdayBits.length * 8L, cumulative.length * 4L, closings.length);
+    }
+
     // ---- 営業日 ----
 
     public boolean isWorkday(LocalDate date) {

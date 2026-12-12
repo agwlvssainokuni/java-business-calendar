@@ -14,6 +14,7 @@ SCRIPTS = [
     "yaml_parser.py",
     "record_source.py",
     "daylight_saving.py",
+    "performance.py",
 ]
 
 here = Path(__file__).resolve().parent

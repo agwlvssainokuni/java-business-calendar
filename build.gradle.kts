@@ -112,7 +112,8 @@ pitest {
     pitestVersion = libs.versions.pitest.core.get()
     junit5PluginVersion = libs.versions.pitest.junit5.get()
     targetClasses = listOf("cherry.bizcal.*")
-    excludedTestClasses = listOf("cherry.bizcal.ArchitectureTest")
+    // 構造の検査と、実行時間を測る試験は対象外（ミュータントでは計装で遅くなるため）
+    excludedTestClasses = listOf("cherry.bizcal.ArchitectureTest", "cherry.bizcal.PerformanceTest")
     threads = Runtime.getRuntime().availableProcessors()
     outputFormats = listOf("HTML", "XML")
     timestampedReports = false
