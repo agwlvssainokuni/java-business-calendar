@@ -34,7 +34,7 @@ class DefinitionValidationTest {
     @TempDir
     Path dir;
 
-    private static final String VALID = """
+    private static final YamlText VALID = YamlText.of("""
             id: test
             timezone: Asia/Tokyo
             coverage: {from: 2024-01-01, to: 2025-12-31}
@@ -46,7 +46,7 @@ class DefinitionValidationTest {
               rules: [{closing: {day: 20}}]
             years:
               rules: [{startMonth: 4}]
-            """;
+            """);
 
     private List<DefinitionError> errors(YamlFixture f) {
         CalendarDefinitionException e = catchThrowableOfType(CalendarDefinitionException.class,
@@ -55,7 +55,7 @@ class DefinitionValidationTest {
         return e.getErrors();
     }
 
-    private YamlFixture fixture(String calendar) {
+    private YamlFixture fixture(YamlText calendar) {
         return new YamlFixture(dir).holidaySet("jp-national", YamlFixture.JP_NATIONAL).calendar("test", calendar);
     }
 
@@ -83,7 +83,7 @@ class DefinitionValidationTest {
 
     @Test
     void 値の書式() {
-        var errors = errors(fixture("""
+        var errors = errors(fixture(YamlText.of("""
                 id: test
                 timezone: Tokyo
                 coverage: {from: 2024-1-1, to: 2025-12-31}
@@ -98,7 +98,7 @@ class DefinitionValidationTest {
                     - {month: 2024-13, closing: 2024-12-15}
                 years:
                   rules: [{startMonth: 13}]
-                """));
+                """)));
         assertThat(errors).extracting(DefinitionError::item).containsExactlyInAnyOrder(
                 "timezone", "coverage.from", "businessDate.dayStart", "workdays.weekdays[1]",
                 "workdays.exceptions[0].date", "workdays.exceptions[0].workday",
@@ -249,14 +249,14 @@ class DefinitionValidationTest {
 
     @Test
     void YAMLの構文エラーと重複キー() {
-        var errors = errors(fixture(VALID + "id: again\n").calendar("bad", "id: [bad\n"));
+        var errors = errors(fixture(VALID.append("id: again\n")).calendar("bad", "id: [bad\n"));
         assertThat(errors).extracting(DefinitionError::origin)
                 .containsExactlyInAnyOrder("calendars/test.yml", "calendars/bad.yml");
     }
 
     @Test
     void 拡張子yamlはエラー() {
-        var f = fixture(VALID).write("calendars/extra.yaml", VALID);
+        var f = fixture(VALID).write("calendars/extra.yaml", VALID.text());
         assertThat(errors(f)).extracting(DefinitionError::origin).containsExactly("calendars/extra.yaml");
     }
 

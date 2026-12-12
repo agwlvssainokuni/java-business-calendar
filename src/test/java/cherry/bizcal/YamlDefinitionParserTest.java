@@ -35,7 +35,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 /** YAML の構造の誤り（型違い・空の値・入れ子の必須項目など）の検出。 */
 class YamlDefinitionParserTest {
 
-    private static final String CALENDAR = """
+    private static final YamlText CALENDAR = YamlText.of("""
             id: test
             timezone: Asia/Tokyo
             coverage: {from: 2024-01-01, to: 2025-12-31}
@@ -53,26 +53,26 @@ class YamlDefinitionParserTest {
               rules:
                 - {startMonth: 4}
                 - {from: 2025, startMonth: 1}
-            """;
+            """);
 
-    private static final String HOLIDAY_SET = """
+    private static final YamlText HOLIDAY_SET = YamlText.of("""
             id: hs
             coverage: {from: 2024-01-01, to: 2025-12-31}
             dates:
               - {date: 2024-01-01, name: 元日}
-            """;
+            """);
 
-    private static DefinitionError singleCalendarError(String yaml) {
+    private static DefinitionError singleCalendarError(YamlText yaml) {
         var e = catchThrowableOfType(CalendarDefinitionException.class,
-                () -> YamlDefinitionParser.parseCalendar("calendars/test.yml", "test", yaml));
+                () -> YamlDefinitionParser.parseCalendar("calendars/test.yml", "test", yaml.text()));
         assertThat(e).as("CalendarDefinitionException が送出されること").isNotNull();
         assertThat(e.getErrors()).hasSize(1);
         return e.getErrors().get(0);
     }
 
-    private static DefinitionError singleHolidaySetError(String yaml) {
+    private static DefinitionError singleHolidaySetError(YamlText yaml) {
         var e = catchThrowableOfType(CalendarDefinitionException.class,
-                () -> YamlDefinitionParser.parseHolidaySet("holiday-sets/hs.yml", "hs", yaml));
+                () -> YamlDefinitionParser.parseHolidaySet("holiday-sets/hs.yml", "hs", yaml.text()));
         assertThat(e).as("CalendarDefinitionException が送出されること").isNotNull();
         assertThat(e.getErrors()).hasSize(1);
         return e.getErrors().get(0);
@@ -80,17 +80,17 @@ class YamlDefinitionParserTest {
 
     @Test
     void 正しい定義を解析できる() {
-        var cal = YamlDefinitionParser.parseCalendar("calendars/test.yml", "test", CALENDAR);
+        var cal = YamlDefinitionParser.parseCalendar("calendars/test.yml", "test", CALENDAR.text());
         assertThat(cal.id()).isEqualTo("test");
         assertThat(cal.months().rules()).hasSize(2);
         assertThat(cal.years().rules()).hasSize(2);
-        var hs = YamlDefinitionParser.parseHolidaySet("holiday-sets/hs.yml", "hs", HOLIDAY_SET);
+        var hs = YamlDefinitionParser.parseHolidaySet("holiday-sets/hs.yml", "hs", HOLIDAY_SET.text());
         assertThat(hs.dates()).singleElement().satisfies(h -> assertThat(h.name()).isEqualTo("元日"));
     }
 
     @Test
     void 期待するidを指定しなければ照合しない() {
-        var cal = YamlDefinitionParser.parseCalendar("db:calendar/1", null, CALENDAR);
+        var cal = YamlDefinitionParser.parseCalendar("db:calendar/1", null, CALENDAR.text());
         assertThat(cal.id()).isEqualTo("test");
         assertThat(cal.origin()).isEqualTo("db:calendar/1");
     }
@@ -98,13 +98,13 @@ class YamlDefinitionParserTest {
     static Stream<Arguments> calendarErrors() {
         return Stream.of(
                 // 文書
-                arguments("文書が空", "", "", "定義が空です"),
-                arguments("文書がリスト", "- a\n", "", "マッピングで指定してください"),
+                arguments("文書が空", YamlText.of(""), "", "定義が空です"),
+                arguments("文書がリスト", YamlText.of("- a\n"), "", "マッピングで指定してください"),
                 // 値の型
                 arguments("id がリスト", CALENDAR.replace("id: test", "id: [test]"), "id", "単一の値で指定してください"),
                 arguments("id が空（値なし）", CALENDAR.replace("id: test", "id:"), "id", "値がありません"),
                 arguments("id が空（空文字列）", CALENDAR.replace("id: test", "id: \"\""), "id", "値がありません"),
-                arguments("文書が空白とコメントだけ", "# メモ\n\n", "", "定義が空です"),
+                arguments("文書が空白とコメントだけ", YamlText.of("# メモ\n\n"), "", "定義が空です"),
                 arguments("coverage が単一の値", CALENDAR.replace("coverage: {from: 2024-01-01, to: 2025-12-31}", "coverage: 2024"),
                         "coverage", "マッピングで指定してください"),
                 arguments("coverage.to がない", CALENDAR.replace(", to: 2025-12-31", ""), "coverage.to", "必須項目がありません"),
@@ -169,7 +169,7 @@ class YamlDefinitionParserTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("calendarErrors")
-    void カレンダーの構造の誤り(String label, String yaml, String item, String message) {
+    void カレンダーの構造の誤り(String label, YamlText yaml, String item, String message) {
         var error = singleCalendarError(yaml);
         assertThat(error.origin()).isEqualTo("calendars/test.yml");
         assertThat(error.item()).isEqualTo(item);
@@ -178,8 +178,8 @@ class YamlDefinitionParserTest {
 
     static Stream<Arguments> holidaySetErrors() {
         return Stream.of(
-                arguments("文書が空", "", "", "定義が空です"),
-                arguments("文書がリスト", "- a\n", "", "マッピングで指定してください"),
+                arguments("文書が空", YamlText.of(""), "", "定義が空です"),
+                arguments("文書がリスト", YamlText.of("- a\n"), "", "マッピングで指定してください"),
                 arguments("dates が単一の値", HOLIDAY_SET.replace("""
                         dates:
                           - {date: 2024-01-01, name: 元日}
@@ -195,7 +195,7 @@ class YamlDefinitionParserTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("holidaySetErrors")
-    void 休日セットの構造の誤り(String label, String yaml, String item, String message) {
+    void 休日セットの構造の誤り(String label, YamlText yaml, String item, String message) {
         var error = singleHolidaySetError(yaml);
         assertThat(error.origin()).isEqualTo("holiday-sets/hs.yml");
         assertThat(error.item()).isEqualTo(item);

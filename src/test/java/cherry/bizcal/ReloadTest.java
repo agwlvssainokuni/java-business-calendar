@@ -49,7 +49,7 @@ class ReloadTest {
     @TempDir
     Path dir;
 
-    private static String calendar(String day) {
+    private static YamlText calendar(String day) {
         return YamlFixture.calendar("test", "rules: [{closing: {day: " + day + "}}]", "rules: [{startMonth: 4}]");
     }
 

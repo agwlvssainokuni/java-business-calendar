@@ -37,6 +37,14 @@ final class YamlFixture {
         }
     }
 
+    YamlFixture calendar(String id, YamlText yaml) {
+        return calendar(id, yaml.text());
+    }
+
+    YamlFixture holidaySet(String id, YamlText yaml) {
+        return holidaySet(id, yaml.text());
+    }
+
     YamlFixture calendar(String id, String yaml) {
         return write("calendars/" + id + ".yml", yaml);
     }
@@ -75,8 +83,8 @@ final class YamlFixture {
             """;
 
     /** 平日営業、jp-national 参照、締め日を差し替えられるカレンダー。 */
-    static String calendar(String id, String months, String years) {
-        return """
+    static YamlText calendar(String id, String months, String years) {
+        return YamlText.of("""
                 id: %s
                 timezone: Asia/Tokyo
                 coverage: {from: 2022-01-01, to: 2027-12-31}
@@ -89,6 +97,6 @@ final class YamlFixture {
                 %s
                 years:
                 %s
-                """.formatted(id, months.indent(2).stripTrailing(), years.indent(2).stripTrailing());
+                """.formatted(id, months.indent(2).stripTrailing(), years.indent(2).stripTrailing()));
     }
 }
