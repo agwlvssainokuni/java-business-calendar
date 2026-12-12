@@ -24,7 +24,7 @@ plugins {
 }
 
 group = "cherry"
-version = "0.1.0-SNAPSHOT"
+version = "0.0.0"
 
 java {
     toolchain {
@@ -77,6 +77,23 @@ tasks.withType<JavaCompile>().configureEach {
         check("NullAway", CheckSeverity.ERROR)
         option("NullAway:OnlyNullMarked", "true")
         option("NullAway:JSpecifyMode", "true")
+    }
+}
+
+tasks.jar {
+    manifest {
+        attributes(
+            "Implementation-Title" to project.name,
+            "Implementation-Version" to project.version,
+            "Automatic-Module-Name" to "cherry.bizcal",
+        )
+    }
+}
+
+tasks.withType<Jar>().configureEach {
+    from(rootDir) {
+        include("LICENSE")
+        into("META-INF")
     }
 }
 

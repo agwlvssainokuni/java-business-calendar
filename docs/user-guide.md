@@ -38,11 +38,23 @@
 - Java 25 以上
 - 依存ライブラリ：SnakeYAML Engine（YAML の読み込み）、SLF4J API（ログ）、JSpecify（null 注釈）
 
-現時点では Maven リポジトリに公開していません。リポジトリを取得してビルドし、できた JAR を利用してください。
+現時点では Maven リポジトリに公開していません。[GitHub のリリース](https://github.com/agwlvssainokuni/java-business-calendar/releases)から JAR を取得するか、
+リポジトリを取得してビルドしてください。
 
 ```
 ./gradlew build
-# build/libs/business-calendar-0.1.0-SNAPSHOT.jar
+# build/libs/business-calendar-<バージョン>.jar（ソースと Javadoc の JAR も同じ場所にできる）
+```
+
+JAR だけを取得した場合は、依存ライブラリをアプリケーション側で追加してください。
+
+```kotlin
+dependencies {
+    implementation(files("libs/business-calendar-0.0.0.jar"))
+    implementation("org.snakeyaml:snakeyaml-engine:3.2")
+    implementation("org.slf4j:slf4j-api:2.0.20")
+    implementation("org.jspecify:jspecify:1.0.1")
+}
 ```
 
 ログは SLF4J に出力します。Logback などの SLF4J の実装は、アプリケーション側で用意してください。

@@ -7,6 +7,7 @@
 1つの窓口 `cherry.bizcal.Bizcal` に集約します。
 
 - Java 25 以上
+- 最新のリリースと変更履歴：[GitHub のリリース](https://github.com/agwlvssainokuni/java-business-calendar/releases)、[CHANGELOG](CHANGELOG.md)
 - ビルド: Gradle Wrapper（`./gradlew build`）。依存のバージョンは `gradle/libs.versions.toml`（バージョンカタログ）で管理します。Error Prone + NullAway で null 安全性を検査します
 - null 注釈: [JSpecify](https://jspecify.dev/)。全パッケージが `@NullMarked`（null を取りうる箇所だけ `@Nullable`）
 - 依存: [SnakeYAML Engine](https://bitbucket.org/snakeyaml/snakeyaml-engine)（YAML の読み込み）、[SLF4J](https://www.slf4j.org/) API（ログ）
