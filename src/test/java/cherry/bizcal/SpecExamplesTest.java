@@ -127,28 +127,28 @@ class SpecExamplesTest {
     @Test
     void 営業日数と前後の営業日() {
         var b = bizcal("rules:\n  - {closing: {day: end}}", START_APRIL);
-        LocalDate fri = LocalDate.of(2024, 5, 2); // 木曜。5/3〜5/6 は祝日・土日・振替休日
-        assertThat(b.isWorkday(fri)).isTrue();
+        LocalDate thu = LocalDate.of(2024, 5, 2); // 木曜。5/3〜5/6 は祝日・土日・振替休日
+        assertThat(b.isWorkday(thu)).isTrue();
         assertThat(b.isWorkday(LocalDate.of(2024, 5, 3))).isFalse();
         assertThat(b.isWorkday(LocalDate.of(2024, 5, 4))).isFalse();
 
         // 起点が営業日なら n=1 は自分自身、翌営業日は n=2
-        assertThat(b.getNextWorkday(fri, 1)).isEqualTo(fri);
-        assertThat(b.getNextWorkday(fri, 2)).isEqualTo("2024-05-07");
-        assertThat(b.getPreviousWorkday(LocalDate.of(2024, 5, 7), 2)).isEqualTo(fri);
+        assertThat(b.getNextWorkday(thu, 1)).isEqualTo(thu);
+        assertThat(b.getNextWorkday(thu, 2)).isEqualTo("2024-05-07");
+        assertThat(b.getPreviousWorkday(LocalDate.of(2024, 5, 7), 2)).isEqualTo(thu);
         // 起点が休業日なら n=1 で翌営業日・前営業日
         assertThat(b.getNextWorkday(LocalDate.of(2024, 5, 4), 1)).isEqualTo("2024-05-07");
-        assertThat(b.getPreviousWorkday(LocalDate.of(2024, 5, 4), 1)).isEqualTo(fri);
+        assertThat(b.getPreviousWorkday(LocalDate.of(2024, 5, 4), 1)).isEqualTo(thu);
 
         assertThat(b.getNumberOfWorkday(LocalDate.of(2024, 5, 1), LocalDate.of(2024, 5, 31))).isEqualTo(21);
-        assertThat(b.getNumberOfWorkday(fri, fri)).isEqualTo(1);
+        assertThat(b.getNumberOfWorkday(thu, thu)).isEqualTo(1);
         assertThat(b.getNumberOfWorkday(LocalDate.of(2024, 5, 4), LocalDate.of(2024, 5, 4))).isZero();
         assertThat(b.getNumberOfWorkday(LocalDate.of(2024, 5, 31), LocalDate.of(2024, 5, 1))).isZero();
 
         assertThat(b.adjust(LocalDate.of(2024, 5, 4), AdjustMethod.NONE)).isEqualTo("2024-05-04");
         assertThat(b.adjust(LocalDate.of(2024, 5, 4), AdjustMethod.FOLLOWING)).isEqualTo("2024-05-07");
-        assertThat(b.adjust(LocalDate.of(2024, 5, 4), AdjustMethod.PRECEDING)).isEqualTo(fri);
-        assertThat(b.adjust(fri, AdjustMethod.FOLLOWING)).isEqualTo(fri);
+        assertThat(b.adjust(LocalDate.of(2024, 5, 4), AdjustMethod.PRECEDING)).isEqualTo(thu);
+        assertThat(b.adjust(thu, AdjustMethod.FOLLOWING)).isEqualTo(thu);
     }
 
     @Test
@@ -242,5 +242,77 @@ class SpecExamplesTest {
         assertThatThrownBy(() -> b.firstDayOfYearMonth(YearMonth.of(2020, 1)))
                 .isInstanceOf(OutOfCoverageException.class);
         assertThat(b.lastDayOfYearMonth(YearMonth.of(2020, 1))).isEqualTo("2020-01-20");
+    }
+
+    @Test
+    void 月末締め_翌営業日補正() {
+        var b = bizcal("rules:\n  - {closing: {day: end, adjust: following}}", START_APRIL);
+        // 2024/8/31 は土曜なので翌営業日 9/2 が締め日
+        assertThat(b.lastDayOfYearMonth(YearMonth.of(2024, 8))).isEqualTo("2024-09-02");
+        assertThat(b.firstDayOfYearMonth(YearMonth.of(2024, 9))).isEqualTo("2024-09-03");
+        assertThat(b.yearMonth(LocalDate.of(2024, 9, 2))).isEqualTo(YearMonth.of(2024, 8));
+    }
+
+    @Test
+    void 月末締め_前営業日補正_月末が祝日() {
+        var b = bizcal("rules:\n  - {closing: {day: end, adjust: preceding}}", START_APRIL);
+        // 2024/12/31（火）は試験用の休日なので、前営業日 12/30（月）が締め日
+        assertThat(b.lastDayOfYearMonth(YearMonth.of(2024, 12))).isEqualTo("2024-12-30");
+        assertThat(b.firstDayOfYearMonth(YearMonth.of(2025, 1))).isEqualTo("2024-12-31");
+    }
+
+    @Test
+    void 日付を指定した業務年月と業務年の初日と末日() {
+        var b = bizcal("rules:\n  - {closing: {day: 20}}", START_APRIL);
+        LocalDate d = LocalDate.of(2024, 5, 10);
+        assertThat(b.firstDayOfYearMonth(d)).isEqualTo("2024-04-21");
+        assertThat(b.lastDayOfYearMonth(d)).isEqualTo("2024-05-20");
+        assertThat(b.lastDayOfYear(d)).isEqualTo("2025-03-20");
+    }
+
+    @Test
+    void 複数のカレンダーが休日セットを共有する() {
+        YamlFixture f = new YamlFixture(dir)
+                .holidaySet("jp-national", YamlFixture.JP_NATIONAL)
+                .holidaySet("osaka-local", """
+                        id: osaka-local
+                        coverage: {from: 2022-01-01, to: 2027-12-31}
+                        dates: [{date: 2024-05-07, name: 拠点休日}]
+                        """)
+                .calendar("tokyo", YamlFixture.calendar("tokyo", "rules: [{closing: {day: end}}]", START_APRIL))
+                .calendar("osaka", """
+                        id: osaka
+                        timezone: Asia/Tokyo
+                        coverage: {from: 2022-01-01, to: 2027-12-31}
+                        businessDate: {source: clock}
+                        workdays:
+                          weekdays: [MON, TUE, WED, THU, FRI, SAT]
+                          holidaySets: [jp-national, osaka-local]
+                        months:
+                          rules: [{closing: {day: 20}}]
+                        years:
+                          rules: [{startMonth: 1}]
+                        """);
+        var b = DefaultBizcal.builder().source(f.source()).defaultCalendar("tokyo").build();
+
+        // 共有する国の祝日は両方で休業
+        assertThat(b.isWorkday("tokyo", LocalDate.of(2024, 5, 3))).isFalse();
+        assertThat(b.isWorkday("osaka", LocalDate.of(2024, 5, 3))).isFalse();
+        // 拠点固有の休日は参照するカレンダーだけで休業
+        assertThat(b.isWorkday("tokyo", LocalDate.of(2024, 5, 7))).isTrue();
+        assertThat(b.isWorkday("osaka", LocalDate.of(2024, 5, 7))).isFalse();
+        // 営業曜日の違い（2024/5/11 は土曜）
+        assertThat(b.isWorkday("tokyo", LocalDate.of(2024, 5, 11))).isFalse();
+        assertThat(b.isWorkday("osaka", LocalDate.of(2024, 5, 11))).isTrue();
+        assertThat(b.getNextWorkday("osaka", LocalDate.of(2024, 5, 3), 1)).isEqualTo("2024-05-04");
+        assertThat(b.getNextWorkday("tokyo", LocalDate.of(2024, 5, 3), 1)).isEqualTo("2024-05-07");
+        // 業務年月・業務年の違い
+        assertThat(b.yearMonth("osaka", LocalDate.of(2024, 5, 25))).isEqualTo(YearMonth.of(2024, 6));
+        assertThat(b.yearMonth("tokyo", LocalDate.of(2024, 5, 25))).isEqualTo(YearMonth.of(2024, 5));
+        assertThat(b.year("osaka", LocalDate.of(2024, 3, 1))).isEqualTo(Year.of(2024));
+        assertThat(b.year("tokyo", LocalDate.of(2024, 3, 1))).isEqualTo(Year.of(2023));
+        // 名前を省略すると標準カレンダー（tokyo）
+        assertThat(b.isWorkday(LocalDate.of(2024, 5, 11))).isFalse();
+        assertThat(b.yearMonth(LocalDate.of(2024, 5, 25))).isEqualTo(YearMonth.of(2024, 5));
     }
 }

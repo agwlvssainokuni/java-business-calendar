@@ -85,7 +85,12 @@ class InvariantTest {
         LocalDate from;
         LocalDate to;
         DateRange hsCoverage;
+        /** 休日セットの和集合（参照実装が使う）。 */
         final Set<LocalDate> holidays = new HashSet<>();
+        final Set<LocalDate> holidaysA = new HashSet<>();
+        final Set<LocalDate> holidaysB = new HashSet<>();
+        /** 2つ目の休日セットの有効範囲。1つ目より広い（営業日が分かる範囲は共通部分になる）。 */
+        DateRange hsCoverageB;
         final Set<DayOfWeek> weekdays = EnumSet.noneOf(DayOfWeek.class);
         final Map<LocalDate, Boolean> exceptions = new HashMap<>();
         final List<MonthRule> monthRules = new ArrayList<>();
@@ -98,9 +103,19 @@ class InvariantTest {
             to = from.plusDays(200 + rnd.nextInt(1300));
             int margin = rnd.nextInt(4) == 0 ? 0 : rnd.nextInt(60);
             hsCoverage = new DateRange(from.minusDays(margin), to.plusDays(margin));
+            int extra = rnd.nextInt(30);
+            hsCoverageB = new DateRange(hsCoverage.from().minusDays(extra), hsCoverage.to().plusDays(extra));
             for (LocalDate d = hsCoverage.from(); !d.isAfter(hsCoverage.to()); d = d.plusDays(1)) {
                 if (rnd.nextInt(20) == 0) {
                     holidays.add(d);
+                    // 2つの休日セットに振り分ける（両方に入る日もある）
+                    int which = rnd.nextInt(3);
+                    if (which != 1) {
+                        holidaysA.add(d);
+                    }
+                    if (which != 0) {
+                        holidaysB.add(d);
+                    }
                 }
                 if (rnd.nextInt(80) == 0) {
                     exceptions.put(d, rnd.nextBoolean());
@@ -136,16 +151,18 @@ class InvariantTest {
         }
 
         CalendarDefinitions definitions() {
-            var hs = new HolidaySetDefinition("hs", "hs", hsCoverage,
-                    holidays.stream().sorted().map(d -> new Holiday(d, null)).toList());
+            var hsA = new HolidaySetDefinition("hs-a", "hs-a", hsCoverage,
+                    holidaysA.stream().sorted().map(d -> new Holiday(d, null)).toList());
+            var hsB = new HolidaySetDefinition("hs-b", "hs-b", hsCoverageB,
+                    holidaysB.stream().sorted().map(d -> new Holiday(d, null)).toList());
             var cal = new CalendarDefinition("cal", "cal", ZoneId.of("Asia/Tokyo"), new DateRange(from, to),
                     new BusinessDateDefinition(BusinessDateSource.CLOCK, null),
-                    new WorkdaysDefinition(List.copyOf(weekdays), List.of("hs"),
+                    new WorkdaysDefinition(List.copyOf(weekdays), List.of("hs-a", "hs-b"),
                             exceptions.entrySet().stream().map(e -> new WorkdayException(e.getKey(), e.getValue())).toList()),
                     new MonthsDefinition(monthRules,
                             closingExceptions.entrySet().stream().map(e -> new ClosingException(e.getKey(), e.getValue())).toList()),
                     new YearsDefinition(yearRules));
-            return new CalendarDefinitions(List.of(cal), List.of(hs));
+            return new CalendarDefinitions(List.of(cal), List.of(hsA, hsB));
         }
 
         /** 参照実装の W(d)。分からなければ null。 */

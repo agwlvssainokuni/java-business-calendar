@@ -5,11 +5,11 @@ JUnit テストを、縦軸に条件（IN）と確認事項（OU）、横軸に�
 
 | PCL | テストクラス | 列数 | 主な対象 |
 | --- | --- | ---: | --- |
-| [SpecExamplesTest.md](SpecExamplesTest.md) | `SpecExamplesTest` | 35 | 仕様書の例（業務年月・業務年・営業日・判定の優先順位） |
-| [BusinessDateTest.md](BusinessDateTest.md) | `BusinessDateTest` | 16 | 業務日付・業務日時（clock / managed）、日付の省略 |
-| [ErrorHandlingTest.md](ErrorHandlingTest.md) | `ErrorHandlingTest` | 15 | 問い合わせの異常系、有効範囲の端 |
-| [DefinitionValidationTest.md](DefinitionValidationTest.md) | `DefinitionValidationTest` | 34 | 読み込み時の検証（書式・参照・重複・単調性・実在） |
-| [ReloadTest.md](ReloadTest.md) | `ReloadTest` | 6 | 読み直し・通知・並行性 |
+| [SpecExamplesTest.md](SpecExamplesTest.md) | `SpecExamplesTest` | 43 | 仕様書の例（業務年月・業務年・営業日・判定の優先順位・複数カレンダー） |
+| [BusinessDateTest.md](BusinessDateTest.md) | `BusinessDateTest` | 22 | 業務日付・業務日時（clock / managed）、日付の省略 |
+| [ErrorHandlingTest.md](ErrorHandlingTest.md) | `ErrorHandlingTest` | 26 | 問い合わせ・ビルダーの異常系、有効範囲の端 |
+| [DefinitionValidationTest.md](DefinitionValidationTest.md) | `DefinitionValidationTest` | 46 | 読み込み時の検証（書式・参照・重複・単調性・実在） |
+| [ReloadTest.md](ReloadTest.md) | `ReloadTest` | 12 | 読み直し・通知・並行性・供給元の失敗・close |
 | [InvariantTest.md](InvariantTest.md) | `InvariantTest` | 14 | 不変条件 1〜6 の性質ベース試験 |
 
 各ファイルの「3. 変換メモ」で、未網羅や `[要確認]` を挙げている。

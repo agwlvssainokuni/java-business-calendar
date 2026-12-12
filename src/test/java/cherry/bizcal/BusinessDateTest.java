@@ -26,9 +26,14 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.Year;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
+import java.util.TimeZone;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -150,5 +155,124 @@ class BusinessDateTest {
         assertThat(b.today()).isEqualTo("2030-01-01");
         assertThatThrownBy(b::yearMonth).isInstanceOf(OutOfCoverageException.class)
                 .hasMessageContaining("test").hasMessageContaining("2024-01-01");
+    }
+
+    @Test
+    void 省略した日付には業務日付を使う_業務年月と業務年() {
+        var f = fixture("source: clock");
+        var b = DefaultBizcal.builder().source(f.source()).defaultCalendar("test")
+                .clock(tokyo("2024-06-01T12:00:00")).build();
+        assertThat(b.firstDayOfYearMonth()).isEqualTo("2024-06-01");
+        assertThat(b.lastDayOfYearMonth()).isEqualTo("2024-06-30");
+        assertThat(b.year()).isEqualTo(Year.of(2024));
+        assertThat(b.lastDayOfYear()).isEqualTo("2025-03-31");
+        assertThat(b.now("test")).isEqualTo("2024-06-01T12:00:00");
+    }
+
+    @Test
+    void 業務日付と業務日時は時計を1回だけ読む() {
+        var f = fixture("source: clock\ndayStart: \"05:00\"");
+        // 読むたびに1秒進む時計。2回読むと日替わり時刻をまたぐ
+        var clock = new TickingClock(LocalDateTime.parse("2024-06-02T04:59:59").toInstant(ZoneOffset.ofHours(9)));
+        var b = DefaultBizcal.builder().source(f.source()).defaultCalendar("test").clock(clock).build();
+
+        int reads = clock.reads.get();
+        assertThat(b.now()).isEqualTo("2024-06-02T04:59:59");
+        assertThat(clock.reads.get()).isEqualTo(reads + 1);
+
+        reads = clock.reads.get();
+        assertThat(b.today()).isEqualTo("2024-06-02");
+        assertThat(clock.reads.get()).isEqualTo(reads + 1);
+
+        reads = clock.reads.get();
+        b.yearMonth();
+        b.getNumberOfWorkday(LocalDate.of(2024, 6, 30));
+        b.getNextWorkday(1);
+        assertThat(clock.reads.get()).isEqualTo(reads + 3);
+    }
+
+    @Test
+    void managed方式_業務日付は問い合わせごとに1回だけ取得する() {
+        var f = fixture("source: managed");
+        var store = new CountingStore();
+        store.setBusinessDate("test", LocalDate.of(2024, 6, 3));
+        var b = DefaultBizcal.builder().source(f.source()).defaultCalendar("test")
+                .businessDateStore(store).clock(tokyo("2024-06-03T10:00:00")).build();
+
+        assertThat(b.now()).isEqualTo("2024-06-03T10:00:00");
+        assertThat(b.firstDayOfYearMonth()).isEqualTo("2024-06-01");
+        assertThat(b.getNextWorkday(2)).isEqualTo("2024-06-04");
+        assertThat(b.getNumberOfWorkday(LocalDate.of(2024, 6, 7))).isEqualTo(5);
+        assertThat(store.reads.get()).isEqualTo(4);
+    }
+
+    @Test
+    void managed方式_業務日付が有効範囲外() {
+        var f = fixture("source: managed");
+        var store = new InMemoryBusinessDateStore();
+        store.setBusinessDate("test", LocalDate.of(2030, 1, 1));
+        var b = DefaultBizcal.builder().source(f.source()).defaultCalendar("test").businessDateStore(store).build();
+        assertThat(b.today()).isEqualTo("2030-01-01");
+        assertThatThrownBy(b::yearMonth).isInstanceOf(OutOfCoverageException.class);
+    }
+
+    @Test
+    void JVMの既定タイムゾーンに依存しない() {
+        TimeZone saved = TimeZone.getDefault();
+        try {
+            for (String zone : List.of("UTC", "America/Los_Angeles", "Pacific/Kiritimati")) {
+                TimeZone.setDefault(TimeZone.getTimeZone(zone));
+                var f = fixture("source: clock");
+                var b = DefaultBizcal.builder().source(f.source()).defaultCalendar("test")
+                        .clock(tokyo("2024-06-01T00:30:00")).build();
+                assertThat(b.today()).as(zone).isEqualTo("2024-06-01");
+                assertThat(b.now()).as(zone).isEqualTo("2024-06-01T00:30:00");
+                assertThat(b.firstDayOfYearMonth(YearMonth.of(2024, 6))).as(zone).isEqualTo("2024-06-01");
+            }
+        } finally {
+            TimeZone.setDefault(saved);
+        }
+    }
+
+    /** 読むたびに1秒進む時計。 */
+    private static final class TickingClock extends Clock {
+        private final Instant start;
+        final AtomicInteger reads = new AtomicInteger();
+
+        TickingClock(Instant start) {
+            this.start = start;
+        }
+
+        @Override
+        public Instant instant() {
+            return start.plusSeconds(reads.getAndIncrement());
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    /** 取得回数を数える保存先。 */
+    private static final class CountingStore implements BusinessDateStore {
+        private final InMemoryBusinessDateStore delegate = new InMemoryBusinessDateStore();
+        final AtomicInteger reads = new AtomicInteger();
+
+        @Override
+        public Optional<LocalDate> getBusinessDate(String calendarId) {
+            reads.incrementAndGet();
+            return delegate.getBusinessDate(calendarId);
+        }
+
+        @Override
+        public void setBusinessDate(String calendarId, LocalDate date) {
+            delegate.setBusinessDate(calendarId, date);
+        }
     }
 }

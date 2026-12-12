@@ -17,7 +17,13 @@
 package cherry.bizcal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import cherry.bizcal.definition.CalendarDefinitions;
+import cherry.bizcal.spi.CalendarSource;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -30,6 +36,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -116,5 +123,91 @@ class ReloadTest {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    @Test
+    void fingerprintのない供給元は内容を比べて変更を判定する() {
+        var f = new YamlFixture(dir).holidaySet("jp-national", YamlFixture.JP_NATIONAL).calendar("test", calendar("20"));
+        AtomicReference<CalendarDefinitions> definitions = new AtomicReference<>(f.source().load());
+        CalendarSource source = definitions::get;
+        var b = DefaultBizcal.builder().source(source).defaultCalendar("test").build();
+
+        // 同じ内容の別インスタンス
+        definitions.set(f.source().load());
+        assertThat(b.reload().status()).isEqualTo(ReloadResult.Status.UNCHANGED);
+
+        f.calendar("test", calendar("end"));
+        definitions.set(f.source().load());
+        assertThat(b.reload().status()).isEqualTo(ReloadResult.Status.APPLIED);
+        assertThat(b.lastDayOfYearMonth(YearMonth.of(2024, 5))).isEqualTo("2024-05-31");
+    }
+
+    @Test
+    void 読み込みのIO例外() {
+        var f = new YamlFixture(dir).holidaySet("jp-national", YamlFixture.JP_NATIONAL).calendar("test", calendar("20"));
+        CalendarDefinitions initial = f.source().load();
+        AtomicBoolean broken = new AtomicBoolean();
+        CalendarSource source = () -> {
+            if (broken.get()) {
+                throw new UncheckedIOException(new IOException("読み込めません"));
+            }
+            return initial;
+        };
+        var b = DefaultBizcal.builder().source(source).defaultCalendar("test").build();
+        broken.set(true);
+
+        ReloadResult result = b.reload();
+        assertThat(result.status()).isEqualTo(ReloadResult.Status.FAILED);
+        assertThat(result.cause()).isInstanceOf(UncheckedIOException.class);
+        assertThat(result.errors()).isEmpty();
+        assertThat(b.lastDayOfYearMonth(YearMonth.of(2024, 5))).isEqualTo("2024-05-20");
+    }
+
+    @Test
+    void 読み直しで標準カレンダーがなくなる() throws Exception {
+        var f = new YamlFixture(dir).holidaySet("jp-national", YamlFixture.JP_NATIONAL).calendar("test", calendar("20"));
+        var b = DefaultBizcal.builder().source(f.source()).defaultCalendar("test").build();
+
+        Files.delete(dir.resolve("calendars/test.yml"));
+        f.calendar("other", YamlFixture.calendar("other", "rules: [{closing: {day: end}}]", "rules: [{startMonth: 4}]"));
+        ReloadResult result = b.reload();
+        assertThat(result.status()).isEqualTo(ReloadResult.Status.FAILED);
+        assertThat(result.errors()).extracting(DefinitionError::item).containsExactly("defaultCalendar");
+        assertThat(b.lastDayOfYearMonth(YearMonth.of(2024, 5))).isEqualTo("2024-05-20");
+        assertThatThrownBy(() -> b.isWorkday("other", LocalDate.of(2024, 5, 1)))
+                .isInstanceOf(CalendarNotFoundException.class);
+    }
+
+    @Test
+    void リスナーの例外は結果に影響しない() {
+        var f = new YamlFixture(dir).holidaySet("jp-national", YamlFixture.JP_NATIONAL).calendar("test", calendar("20"));
+        List<ReloadResult> notified = new CopyOnWriteArrayList<>();
+        var b = DefaultBizcal.builder().source(f.source()).defaultCalendar("test")
+                .listener(r -> {
+                    throw new IllegalStateException("通知先の不具合");
+                })
+                .listener(notified::add)
+                .build();
+
+        f.calendar("test", calendar("end"));
+        assertThat(b.reload().status()).isEqualTo(ReloadResult.Status.APPLIED);
+        assertThat(b.lastDayOfYearMonth(YearMonth.of(2024, 5))).isEqualTo("2024-05-31");
+        assertThat(notified).extracting(ReloadResult::status).containsExactly(ReloadResult.Status.APPLIED);
+    }
+
+    @Test
+    void closeすると変更確認が止まる() throws Exception {
+        var f = new YamlFixture(dir).holidaySet("jp-national", YamlFixture.JP_NATIONAL).calendar("test", calendar("20"));
+        List<ReloadResult> notified = new CopyOnWriteArrayList<>();
+        var b = DefaultBizcal.builder().source(f.source()).defaultCalendar("test")
+                .reloadInterval(Duration.ofMillis(20)).listener(notified::add).build();
+        b.close();
+        Thread.sleep(100); // close 前に始まった変更確認が終わるのを待つ
+        int count = notified.size();
+
+        f.calendar("test", calendar("end"));
+        Thread.sleep(300);
+        assertThat(notified).hasSize(count);
+        assertThat(b.lastDayOfYearMonth(YearMonth.of(2024, 5))).isEqualTo("2024-05-20");
     }
 }

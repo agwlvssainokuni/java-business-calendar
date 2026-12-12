@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.Year;
 import java.time.YearMonth;
@@ -88,6 +89,47 @@ class ErrorHandlingTest {
         assertThatThrownBy(() -> bizcal.adjust(LocalDate.of(2024, 1, 1), null))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> bizcal.firstDayOfYearMonth((YearMonth) null))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void 有効範囲外_起点日と補正なし() {
+        assertThatThrownBy(() -> bizcal.getNumberOfWorkday(LocalDate.of(2021, 12, 31), LocalDate.of(2022, 1, 10)))
+                .isInstanceOf(OutOfCoverageException.class);
+        // 2022-01-03（月）から過去へ2番目の営業日は範囲外（1/1・1/2 は土日）
+        assertThatThrownBy(() -> bizcal.getPreviousWorkday(LocalDate.of(2022, 1, 3), 2))
+                .isInstanceOf(OutOfCoverageException.class);
+        assertThatThrownBy(() -> bizcal.adjust(LocalDate.of(2028, 1, 1), AdjustMethod.NONE))
+                .isInstanceOf(OutOfCoverageException.class);
+    }
+
+    @Test
+    @SuppressWarnings("NullAway") // null を渡したときの振る舞いを確かめる
+    void 不正な引数_業務年月と業務年の日付版() {
+        assertThatThrownBy(() -> bizcal.firstDayOfYearMonth((LocalDate) null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> bizcal.year((LocalDate) null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> bizcal.lastDayOfYear((Year) null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> bizcal.getNumberOfWorkday((LocalDate) null, LocalDate.of(2024, 1, 1)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @SuppressWarnings("NullAway") // null を渡したときの振る舞いを確かめる
+    void 不正な引数_ビルダー() {
+        var source = new YamlFixture(dir).source();
+        assertThatThrownBy(() -> DefaultBizcal.builder().defaultCalendar("test").build())
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("source");
+        assertThatThrownBy(() -> DefaultBizcal.builder().source(source).build())
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("defaultCalendar");
+        assertThatThrownBy(() -> DefaultBizcal.builder().source(source).defaultCalendar("test").clock(null).build())
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("clock");
+        assertThatThrownBy(() -> DefaultBizcal.builder().listener(null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> DefaultBizcal.builder().source(source).defaultCalendar("test")
+                .reloadInterval(Duration.ZERO).build())
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }
