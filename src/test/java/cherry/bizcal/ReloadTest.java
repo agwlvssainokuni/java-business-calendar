@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cherry.bizcal.definition.CalendarDefinitions;
+import cherry.bizcal.engine.DefaultBizcal;
 import cherry.bizcal.spi.CalendarSource;
 import java.io.IOException;
 import java.io.UncheckedIOException;

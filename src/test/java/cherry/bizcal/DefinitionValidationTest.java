@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.assertj.core.api.Assertions.tuple;
 
+import cherry.bizcal.engine.DefaultBizcal;
 import cherry.bizcal.yaml.YamlCalendarSource;
 import java.nio.file.Path;
 import java.time.LocalDate;

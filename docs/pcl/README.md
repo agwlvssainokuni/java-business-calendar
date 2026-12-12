@@ -11,7 +11,7 @@ JUnit テストを、縦軸に条件（IN）と確認事項（OU）、横軸に�
 | [DefinitionValidationTest.md](DefinitionValidationTest.md) | `DefinitionValidationTest` | 46 | 読み込み時の検証（書式・参照・重複・単調性・実在） |
 | [ReloadTest.md](ReloadTest.md) | `ReloadTest` | 12 | 読み直し・通知・並行性・供給元の失敗・close |
 | [InvariantTest.md](InvariantTest.md) | `InvariantTest` | 14 | 不変条件 1〜6 の性質ベース試験 |
-| [ArchitectureTest.md](ArchitectureTest.md) | `ArchitectureTest` | 12 | パッケージ構成と依存関係、@NullMarked、例外の継承、ログ |
+| [ArchitectureTest.md](ArchitectureTest.md) | `ArchitectureTest` | 14 | パッケージ構成と依存関係、@NullMarked、例外の継承、ログ |
 
 各ファイルの「3. 変換メモ」で、未網羅や `[要確認]` を挙げている。
 

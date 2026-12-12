@@ -12,6 +12,8 @@
 ## 使い方
 
 ```java
+import cherry.bizcal.engine.DefaultBizcal;
+
 DefaultBizcal bizcal = DefaultBizcal.builder()
         .source(new YamlCalendarSource(Path.of("conf/bizcal")))  // 定義の供給元
         .defaultCalendar("tokyo-head")                            // 標準カレンダー
@@ -38,11 +40,20 @@ bizcal.close();    // 一定間隔の変更確認を止める
 
 | パッケージ | 内容 |
 | --- | --- |
-| `cherry.bizcal` | 窓口 `Bizcal`、標準実装 `DefaultBizcal`、`AdjustMethod`、例外、読み直しの結果と通知 |
+| `cherry.bizcal` | 窓口 `Bizcal`、`AdjustMethod`、例外、読み直しの結果と通知。他のパッケージに依存しない |
+| `cherry.bizcal.engine` | 標準実装 `DefaultBizcal`（定義の読み込み・検証・スナップショットの管理と問い合わせ） |
 | `cherry.bizcal.spi` | 拡張点 `CalendarSource`、`BusinessDateStore`（と `InMemoryBusinessDateStore`） |
 | `cherry.bizcal.definition` | 定義のモデル（record）。`CalendarSource` はこのモデルで定義を返す |
 | `cherry.bizcal.yaml` | YAML ファイルの供給元 `YamlCalendarSource` と解析器 |
-| `cherry.bizcal.internal` | 検証と計算済み構造（公開 API ではない） |
+| `cherry.bizcal.internal` | 検証と計算済み構造（公開 API ではない。`engine` からだけ使う） |
+
+依存は一方向で、循環はありません（`ArchitectureTest` で検査）。A → B は「A が B を使う」を表します。
+
+- `definition` → `cherry.bizcal`
+- `spi` → `definition`
+- `yaml` → `spi`、`definition`、`cherry.bizcal`
+- `internal` → `definition`、`cherry.bizcal`
+- `engine` → `internal`、`spi`、`definition`、`cherry.bizcal`（どこからも使われない）
 
 ## 定義ファイル
 
@@ -69,6 +80,9 @@ bizcal.close();    // 一定間隔の変更確認を止める
 - **結果が有効範囲外になる問い合わせ**  
   `firstDayOfYearMonth` などの結果が有効範囲の外になる場合も `OutOfCoverageException` にします
   （例: 有効範囲が 2020-01-01 から始まり 20日締めなら、業務年月 2020-01 の初日 2019-12-21 は範囲外）。
+- **補正で締め日が翌月にずれる場合の業務年月の名前**  
+  業務年月の名前は、締め日の規則を適用した暦の年月とします。例えば `day: end, adjust: following` で
+  2024/8/31（土）が 9/2 に補正されても、その区間の業務年月は 2024-08 です（9/2 を含む暦の年月 9 月ではありません）。
 - **`managed` 方式での `dayStart`** は定義エラーにします（仕様書の「clock の場合のみ」）。
   `managed` のカレンダーがあるのに `BusinessDateStore` を設定していない場合も定義エラーです。
 - **先頭の規則の `from`** は指定できません（定義エラー）。
@@ -80,7 +94,7 @@ bizcal.close();    // 一定間隔の変更確認を止める
   書式エラー（YAML の解析、必須項目、未知の項目など）は全ファイル分をまとめて報告します。
   書式エラーがあると意味の検証（参照、単調性など）には進みません。
 - **`.yaml` 拡張子**のファイルは黙って無視せず、定義エラーにします。
-- **ログ**は SLF4J（ロガー名 `cherry.bizcal.DefaultBizcal`）に出力します。実装（Logback など）はアプリケーション側で用意してください。
+- **ログ**は SLF4J（ロガー名 `cherry.bizcal.engine.DefaultBizcal`）に出力します。実装（Logback など）はアプリケーション側で用意してください。
 
 ## 試験
 
@@ -90,8 +104,8 @@ bizcal.close();    // 一定間隔の変更確認を止める
 ```
 
 - カバレッジは JaCoCo で測定します。
-- `ArchitectureTest` が ArchUnit で、パッケージ間の依存関係（`internal` は公開 API の実装からだけ使う、
-  YAML の解析は `yaml` パッケージだけ、サブパッケージ間に循環がない、など）と、全パッケージが `@NullMarked` であること、
+- `ArchitectureTest` が ArchUnit で、パッケージ間の依存関係（`internal` は `engine` からだけ使う、
+  YAML の解析は `yaml` パッケージだけ、パッケージ間に循環がない、など）と、全パッケージが `@NullMarked` であること、
   実行時例外が `BizcalException` を継承することを検査します。
 
 仕様書の例の確認に加え、`InvariantTest` が乱数で作った定義について、有効範囲内のすべての日付で

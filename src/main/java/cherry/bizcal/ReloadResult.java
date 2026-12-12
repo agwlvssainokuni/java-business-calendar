@@ -44,15 +44,18 @@ public record ReloadResult(Status status, List<DefinitionError> errors, @Nullabl
         errors = List.copyOf(errors);
     }
 
-    static ReloadResult applied() {
+    /** 差し替えた結果を作る。 */
+    public static ReloadResult applied() {
         return new ReloadResult(Status.APPLIED, List.of(), null);
     }
 
-    static ReloadResult unchanged() {
+    /** 変更がなかった結果を作る。 */
+    public static ReloadResult unchanged() {
         return new ReloadResult(Status.UNCHANGED, List.of(), null);
     }
 
-    static ReloadResult failed(Throwable cause) {
+    /** 失敗した結果を作る。原因が {@link CalendarDefinitionException} なら、その定義エラーを含める。 */
+    public static ReloadResult failed(Throwable cause) {
         List<DefinitionError> errors = cause instanceof CalendarDefinitionException e ? e.getErrors() : List.of();
         return new ReloadResult(Status.FAILED, errors, cause);
     }

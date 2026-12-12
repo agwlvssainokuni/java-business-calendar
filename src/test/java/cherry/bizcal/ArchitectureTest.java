@@ -40,6 +40,7 @@ class ArchitectureTest {
     private static final String SPI = "cherry.bizcal.spi..";
     private static final String YAML = "cherry.bizcal.yaml..";
     private static final String INTERNAL = "cherry.bizcal.internal..";
+    private static final String ENGINE = "cherry.bizcal.engine..";
 
     private static JavaClasses classes;
 
@@ -51,21 +52,36 @@ class ArchitectureTest {
     }
 
     @Test
-    void サブパッケージ間に循環依存がない() {
-        slices().matching("cherry.bizcal.(*)..").should().beFreeOfCycles().check(classes);
+    void パッケージ間に循環依存がない() {
+        // cherry.bizcal 自身も1つのスライスとして扱う
+        slices().matching("cherry.(**)").should().beFreeOfCycles().check(classes);
     }
 
     @Test
-    void internalは公開APIの実装からだけ使う() {
+    void 公開APIのパッケージは他のパッケージに依存しない() {
+        noClasses().that().resideInAPackage(ROOT)
+                .should().dependOnClassesThat().resideInAnyPackage(DEFINITION, SPI, YAML, INTERNAL, ENGINE)
+                .check(classes);
+    }
+
+    @Test
+    void internalは標準実装からだけ使う() {
         classes().that().resideInAPackage(INTERNAL)
-                .should().onlyBeAccessed().byClassesThat().resideInAnyPackage(ROOT, INTERNAL)
+                .should().onlyBeAccessed().byClassesThat().resideInAnyPackage(ENGINE, INTERNAL)
+                .check(classes);
+    }
+
+    @Test
+    void 標準実装はどこからも使わない() {
+        noClasses().that().resideOutsideOfPackage(ENGINE)
+                .should().dependOnClassesThat().resideInAPackage(ENGINE)
                 .check(classes);
     }
 
     @Test
     void definitionは値の運び手で他の層に依存しない() {
         noClasses().that().resideInAPackage(DEFINITION)
-                .should().dependOnClassesThat().resideInAnyPackage(SPI, YAML, INTERNAL)
+                .should().dependOnClassesThat().resideInAnyPackage(SPI, YAML, INTERNAL, ENGINE)
                 .check(classes);
         // 公開 API のうち、definition が使ってよいのは補正方法だけ
         noClasses().that().resideInAPackage(DEFINITION)
@@ -91,15 +107,14 @@ class ArchitectureTest {
     @Test
     void spiは実装の詳細に依存しない() {
         noClasses().that().resideInAPackage(SPI)
-                .should().dependOnClassesThat().resideInAnyPackage(YAML, INTERNAL)
+                .should().dependOnClassesThat().resideInAnyPackage(YAML, INTERNAL, ENGINE)
                 .check(classes);
     }
 
     @Test
-    void yamlは公開APIの実装と内部に依存しない() {
+    void yamlは標準実装と内部に依存しない() {
         noClasses().that().resideInAPackage(YAML)
-                .should().dependOnClassesThat().resideInAPackage(INTERNAL)
-                .orShould().dependOnClassesThat().areAssignableTo(DefaultBizcal.class)
+                .should().dependOnClassesThat().resideInAnyPackage(INTERNAL, ENGINE)
                 .check(classes);
     }
 
