@@ -34,6 +34,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -197,29 +198,12 @@ final class CalendarValidator {
 
         private Map<YearMonth, LocalDate> months() {
             List<MonthRule> rules = def.months().rules();
-            if (rules.isEmpty()) {
-                error("months.rules", "規則を1つ以上指定してください");
-            }
-            YearMonth prev = null;
+            ruleOrder("months.rules", rules, MonthRule::from);
             for (int i = 0; i < rules.size(); i++) {
-                MonthRule r = rules.get(i);
-                String item = "months.rules[" + i + "]";
-                if (i == 0) {
-                    if (r.from() != null) {
-                        error(item + ".from", "先頭の規則には from を指定できません");
-                    }
-                } else if (r.from() == null) {
-                    error(item + ".from", "先頭以外の規則には from が必要です");
-                } else {
-                    if (prev != null && !r.from().isAfter(prev)) {
-                        error(item + ".from", "from が昇順ではありません: " + prev + " の後に " + r.from());
-                    }
-                    prev = r.from();
-                }
-                ClosingRule c = r.closing();
+                ClosingRule c = rules.get(i).closing();
                 int day = c.day().day();
                 if (!c.day().isEndOfMonth() && (day < 1 || day > 31)) {
-                    error(item + ".closing.day", "day は 1〜31 または end で指定してください: " + day);
+                    error("months.rules[" + i + "].closing.day", "day は 1〜31 または end で指定してください: " + day);
                 }
             }
 
@@ -236,27 +220,39 @@ final class CalendarValidator {
 
         private void years() {
             List<YearRule> rules = def.years().rules();
-            if (rules.isEmpty()) {
-                error("years.rules", "規則を1つ以上指定してください");
-            }
-            Integer prev = null;
+            ruleOrder("years.rules", rules, YearRule::from);
             for (int i = 0; i < rules.size(); i++) {
-                YearRule r = rules.get(i);
-                String item = "years.rules[" + i + "]";
-                if (i == 0) {
-                    if (r.from() != null) {
-                        error(item + ".from", "先頭の規則には from を指定できません");
-                    }
-                } else if (r.from() == null) {
-                    error(item + ".from", "先頭以外の規則には from が必要です");
-                } else {
-                    if (prev != null && r.from().getValue() <= prev) {
-                        error(item + ".from", "from が昇順ではありません: " + prev + " の後に " + r.from());
-                    }
-                    prev = r.from().getValue();
+                int startMonth = rules.get(i).startMonth();
+                if (startMonth < 1 || startMonth > 12) {
+                    error("years.rules[" + i + "].startMonth", "startMonth は 1〜12 で指定してください: " + startMonth);
                 }
-                if (r.startMonth() < 1 || r.startMonth() > 12) {
-                    error(item + ".startMonth", "startMonth は 1〜12 で指定してください: " + r.startMonth());
+            }
+        }
+
+        /**
+         * 規則の並びを検証する。規則は1つ以上で、先頭は適用開始（from）を持たず、先頭以外は from を持ち、
+         * from は厳密に昇順。
+         */
+        private <T, F extends Comparable<? super F>> void ruleOrder(String path, List<T> rules,
+                Function<T, @Nullable F> from) {
+            if (rules.isEmpty()) {
+                error(path, "規則を1つ以上指定してください");
+            }
+            F prev = null;
+            for (int i = 0; i < rules.size(); i++) {
+                F f = from.apply(rules.get(i));
+                String item = path + "[" + i + "].from";
+                if (i == 0) {
+                    if (f != null) {
+                        error(item, "先頭の規則には from を指定できません");
+                    }
+                } else if (f == null) {
+                    error(item, "先頭以外の規則には from が必要です");
+                } else {
+                    if (prev != null && f.compareTo(prev) <= 0) {
+                        error(item, "from が昇順ではありません: " + prev + " の後に " + f);
+                    }
+                    prev = f;
                 }
             }
         }
