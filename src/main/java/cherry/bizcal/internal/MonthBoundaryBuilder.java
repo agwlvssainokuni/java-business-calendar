@@ -51,7 +51,7 @@ final class MonthBoundaryBuilder {
     }
 
     /** 締め日の取りうる値の範囲。補正が有効範囲外の営業日に依存すると幅を持つ。 */
-    record Bound(LocalDate lo, LocalDate hi) {
+    private record Bound(LocalDate lo, LocalDate hi) {
 
         static Bound exact(LocalDate date) {
             return new Bound(date, date);

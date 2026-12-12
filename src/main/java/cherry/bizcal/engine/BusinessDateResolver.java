@@ -77,7 +77,7 @@ final class BusinessDateResolver {
      * <li>日替わり時刻が存在しない日は、時計がその時刻を飛び越えた瞬間（夏時間の開始）に日替わりする。</li>
      * </ul>
      */
-    static LocalDate clockDate(Instant instant, ZoneId zone, LocalTime dayStart) {
+    private static LocalDate clockDate(Instant instant, ZoneId zone, LocalTime dayStart) {
         LocalDate date = LocalDateTime.ofInstant(instant, zone).minusNanos(dayStart.toNanoOfDay()).toLocalDate();
         if (!instant.isBefore(dayStartInstant(date.plusDays(1), zone, dayStart))) {
             return date.plusDays(1);
