@@ -59,6 +59,7 @@ class ErrorHandlingTest {
     }
 
     @Test
+    @SuppressWarnings("NullAway") // null を渡したときの振る舞いを確かめる
     void 不正な引数() {
         assertThatThrownBy(() -> bizcal.getNextWorkday(LocalDate.of(2024, 1, 1), 0))
                 .isInstanceOf(IllegalArgumentException.class);

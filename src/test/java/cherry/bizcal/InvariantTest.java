@@ -32,11 +32,13 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
@@ -94,13 +96,13 @@ class InvariantTest {
                 }
             }
             if (weekdays.isEmpty()) {
-                weekdays.add(DayOfWeek.values()[rnd.nextInt(7)]);
+                weekdays.add(DayOfWeek.of(1 + rnd.nextInt(7)));
             }
             int ruleCount = 1 + rnd.nextInt(3);
             YearMonth ruleFrom = YearMonth.from(from).plusMonths(rnd.nextInt(6));
             for (int i = 0; i < ruleCount; i++) {
                 ClosingDay day = rnd.nextInt(8) == 0 ? ClosingDay.END : ClosingDay.of(1 + rnd.nextInt(31));
-                AdjustMethod adjust = AdjustMethod.values()[rnd.nextInt(3)];
+                AdjustMethod adjust = List.of(AdjustMethod.NONE, AdjustMethod.FOLLOWING, AdjustMethod.PRECEDING).get(rnd.nextInt(3));
                 monthRules.add(new MonthRule(i == 0 ? null : ruleFrom, new ClosingRule(day, adjust)));
                 ruleFrom = ruleFrom.plusMonths(1 + rnd.nextInt(18));
             }
@@ -131,7 +133,7 @@ class InvariantTest {
         }
 
         /** 参照実装の W(d)。分からなければ null。 */
-        Boolean workday(LocalDate d) {
+        @Nullable Boolean workday(LocalDate d) {
             if (exceptions.containsKey(d)) {
                 return exceptions.get(d);
             }
@@ -142,7 +144,7 @@ class InvariantTest {
         }
 
         /** 参照実装の C(m)。分からなければ null。 */
-        LocalDate closing(YearMonth m) {
+        @Nullable LocalDate closing(YearMonth m) {
             if (closingExceptions.containsKey(m)) {
                 return closingExceptions.get(m);
             }
@@ -205,7 +207,7 @@ class InvariantTest {
         boolean[] w = new boolean[days];
         int[] cum = new int[days + 1];
         for (int i = 0; i < days; i++) {
-            w[i] = model.workday(from.plusDays(i));
+            w[i] = Objects.requireNonNull(model.workday(from.plusDays(i)));
             cum[i + 1] = cum[i] + (w[i] ? 1 : 0);
         }
 
@@ -325,7 +327,7 @@ class InvariantTest {
         LocalDate get();
     }
 
-    private static LocalDate firstOrNull(DateSupplier s) {
+    private static @Nullable LocalDate firstOrNull(DateSupplier s) {
         try {
             return s.get();
         } catch (OutOfCoverageException e) {

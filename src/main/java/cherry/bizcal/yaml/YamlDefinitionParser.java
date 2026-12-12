@@ -28,9 +28,11 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 import org.snakeyaml.engine.v2.api.Load;
 import org.snakeyaml.engine.v2.api.LoadSettings;
 import org.snakeyaml.engine.v2.exceptions.YamlEngineException;
@@ -77,7 +79,7 @@ public final class YamlDefinitionParser {
         if (!errors.isEmpty()) {
             throw new CalendarDefinitionException(errors);
         }
-        return def;
+        return Objects.requireNonNull(def);
     }
 
     /**
@@ -95,11 +97,11 @@ public final class YamlDefinitionParser {
         if (!errors.isEmpty()) {
             throw new CalendarDefinitionException(errors);
         }
-        return def;
+        return Objects.requireNonNull(def);
     }
 
     /** エラーを errors に追加し、エラーがあれば null を返す。 */
-    static CalendarDefinition parseCalendar(String origin, String expectedId, String yaml,
+    static @Nullable CalendarDefinition parseCalendar(String origin, String expectedId, String yaml,
             List<DefinitionError> errors) {
         YamlDefinitionParser p = new YamlDefinitionParser(origin, errors);
         int before = errors.size();
@@ -108,7 +110,7 @@ public final class YamlDefinitionParser {
     }
 
     /** エラーを errors に追加し、エラーがあれば null を返す。 */
-    static HolidaySetDefinition parseHolidaySet(String origin, String expectedId, String yaml,
+    static @Nullable HolidaySetDefinition parseHolidaySet(String origin, String expectedId, String yaml,
             List<DefinitionError> errors) {
         YamlDefinitionParser p = new YamlDefinitionParser(origin, errors);
         int before = errors.size();
@@ -118,7 +120,7 @@ public final class YamlDefinitionParser {
 
     // ---- 文書 ----
 
-    private Object load(String yaml) {
+    private @Nullable Object load(String yaml) {
         LoadSettings settings = LoadSettings.builder()
                 .setLabel(origin)
                 .setSchema(new FailsafeSchema())
@@ -137,11 +139,11 @@ public final class YamlDefinitionParser {
         }
     }
 
-    private CalendarDefinition calendar(Object doc, String expectedId) {
+    private @Nullable CalendarDefinition calendar(@Nullable Object doc, String expectedId) {
         if (doc == null) {
             return null;
         }
-        Map<String, Object> m = map(doc, "");
+        Map<String, @Nullable Object> m = map(doc, "");
         if (m == null || !keys(m, "", Set.of("id", "timezone", "coverage", "businessDate", "workdays", "months", "years"),
                 Set.of("id", "timezone", "coverage", "businessDate", "workdays", "months", "years"))) {
             return null;
@@ -160,11 +162,11 @@ public final class YamlDefinitionParser {
         return new CalendarDefinition(origin, id, timezone, coverage, businessDate, workdays, months, years);
     }
 
-    private HolidaySetDefinition holidaySet(Object doc, String expectedId) {
+    private @Nullable HolidaySetDefinition holidaySet(@Nullable Object doc, String expectedId) {
         if (doc == null) {
             return null;
         }
-        Map<String, Object> m = map(doc, "");
+        Map<String, @Nullable Object> m = map(doc, "");
         if (m == null || !keys(m, "", Set.of("id", "coverage", "dates"), Set.of("id", "coverage"))) {
             return null;
         }
@@ -177,8 +179,8 @@ public final class YamlDefinitionParser {
         return new HolidaySetDefinition(origin, id, coverage, dates);
     }
 
-    private Holiday holiday(Object v, String path) {
-        Map<String, Object> m = map(v, path);
+    private @Nullable Holiday holiday(@Nullable Object v, String path) {
+        Map<String, @Nullable Object> m = map(v, path);
         if (m == null || !keys(m, path, Set.of("date", "name"), Set.of("date"))) {
             return null;
         }
@@ -192,7 +194,7 @@ public final class YamlDefinitionParser {
 
     // ---- カレンダーの各項目 ----
 
-    private String id(Object v, String expectedId) {
+    private @Nullable String id(@Nullable Object v, String expectedId) {
         String id = scalar(v, "id");
         if (id == null) {
             return null;
@@ -204,7 +206,7 @@ public final class YamlDefinitionParser {
         return id;
     }
 
-    private ZoneId timezone(Object v, String path) {
+    private @Nullable ZoneId timezone(@Nullable Object v, String path) {
         String s = scalar(v, path);
         if (s == null) {
             return null;
@@ -216,8 +218,8 @@ public final class YamlDefinitionParser {
         return ZoneId.of(s);
     }
 
-    private DateRange range(Object v, String path) {
-        Map<String, Object> m = map(v, path);
+    private @Nullable DateRange range(@Nullable Object v, String path) {
+        Map<String, @Nullable Object> m = map(v, path);
         if (m == null || !keys(m, path, Set.of("from", "to"), Set.of("from", "to"))) {
             return null;
         }
@@ -226,8 +228,8 @@ public final class YamlDefinitionParser {
         return from == null || to == null ? null : new DateRange(from, to);
     }
 
-    private BusinessDateDefinition businessDate(Object v, String path) {
-        Map<String, Object> m = map(v, path);
+    private @Nullable BusinessDateDefinition businessDate(@Nullable Object v, String path) {
+        Map<String, @Nullable Object> m = map(v, path);
         if (m == null || !keys(m, path, Set.of("source", "dayStart"), Set.of("source"))) {
             return null;
         }
@@ -250,8 +252,8 @@ public final class YamlDefinitionParser {
         return source == null ? null : new BusinessDateDefinition(source, dayStart);
     }
 
-    private WorkdaysDefinition workdays(Object v, String path) {
-        Map<String, Object> m = map(v, path);
+    private @Nullable WorkdaysDefinition workdays(@Nullable Object v, String path) {
+        Map<String, @Nullable Object> m = map(v, path);
         if (m == null || !keys(m, path, Set.of("weekdays", "holidaySets", "exceptions"), Set.of("weekdays"))) {
             return null;
         }
@@ -266,7 +268,7 @@ public final class YamlDefinitionParser {
         return new WorkdaysDefinition(weekdays, holidaySets, exceptions);
     }
 
-    private DayOfWeek weekday(Object v, String path) {
+    private @Nullable DayOfWeek weekday(@Nullable Object v, String path) {
         String s = scalar(v, path);
         if (s == null) {
             return null;
@@ -278,8 +280,8 @@ public final class YamlDefinitionParser {
         return dow;
     }
 
-    private WorkdayException workdayException(Object v, String path) {
-        Map<String, Object> m = map(v, path);
+    private @Nullable WorkdayException workdayException(@Nullable Object v, String path) {
+        Map<String, @Nullable Object> m = map(v, path);
         if (m == null || !keys(m, path, Set.of("date", "workday"), Set.of("date", "workday"))) {
             return null;
         }
@@ -288,8 +290,8 @@ public final class YamlDefinitionParser {
         return date == null || workday == null ? null : new WorkdayException(date, workday);
     }
 
-    private MonthsDefinition months(Object v, String path) {
-        Map<String, Object> m = map(v, path);
+    private @Nullable MonthsDefinition months(@Nullable Object v, String path) {
+        Map<String, @Nullable Object> m = map(v, path);
         if (m == null || !keys(m, path, Set.of("rules", "exceptions"), Set.of("rules"))) {
             return null;
         }
@@ -306,8 +308,8 @@ public final class YamlDefinitionParser {
         return new MonthsDefinition(rules, exceptions);
     }
 
-    private MonthRule monthRule(Object v, String path) {
-        Map<String, Object> m = map(v, path);
+    private @Nullable MonthRule monthRule(@Nullable Object v, String path) {
+        Map<String, @Nullable Object> m = map(v, path);
         if (m == null || !keys(m, path, Set.of("from", "closing"), Set.of("closing"))) {
             return null;
         }
@@ -322,8 +324,8 @@ public final class YamlDefinitionParser {
         return closing == null ? null : new MonthRule(from, closing);
     }
 
-    private ClosingRule closingRule(Object v, String path) {
-        Map<String, Object> m = map(v, path);
+    private @Nullable ClosingRule closingRule(@Nullable Object v, String path) {
+        Map<String, @Nullable Object> m = map(v, path);
         if (m == null || !keys(m, path, Set.of("day", "adjust"), Set.of("day"))) {
             return null;
         }
@@ -357,8 +359,8 @@ public final class YamlDefinitionParser {
         return day == null || adjust == null ? null : new ClosingRule(day, adjust);
     }
 
-    private ClosingException closingException(Object v, String path) {
-        Map<String, Object> m = map(v, path);
+    private @Nullable ClosingException closingException(@Nullable Object v, String path) {
+        Map<String, @Nullable Object> m = map(v, path);
         if (m == null || !keys(m, path, Set.of("month", "closing"), Set.of("month", "closing"))) {
             return null;
         }
@@ -367,8 +369,8 @@ public final class YamlDefinitionParser {
         return month == null || closing == null ? null : new ClosingException(month, closing);
     }
 
-    private YearsDefinition years(Object v, String path) {
-        Map<String, Object> m = map(v, path);
+    private @Nullable YearsDefinition years(@Nullable Object v, String path) {
+        Map<String, @Nullable Object> m = map(v, path);
         if (m == null || !keys(m, path, Set.of("rules"), Set.of("rules"))) {
             return null;
         }
@@ -383,8 +385,8 @@ public final class YamlDefinitionParser {
         return new YearsDefinition(rules);
     }
 
-    private YearRule yearRule(Object v, String path) {
-        Map<String, Object> m = map(v, path);
+    private @Nullable YearRule yearRule(@Nullable Object v, String path) {
+        Map<String, @Nullable Object> m = map(v, path);
         if (m == null || !keys(m, path, Set.of("from", "startMonth"), Set.of("startMonth"))) {
             return null;
         }
@@ -415,7 +417,7 @@ public final class YamlDefinitionParser {
 
     // ---- 値 ----
 
-    private LocalDate date(Object v, String path) {
+    private @Nullable LocalDate date(@Nullable Object v, String path) {
         String s = scalar(v, path);
         if (s == null) {
             return null;
@@ -431,7 +433,7 @@ public final class YamlDefinitionParser {
         return null;
     }
 
-    private YearMonth yearMonth(Object v, String path) {
+    private @Nullable YearMonth yearMonth(@Nullable Object v, String path) {
         String s = scalar(v, path);
         if (s == null) {
             return null;
@@ -447,7 +449,7 @@ public final class YamlDefinitionParser {
         return null;
     }
 
-    private LocalTime time(Object v, String path) {
+    private @Nullable LocalTime time(@Nullable Object v, String path) {
         String s = scalar(v, path);
         if (s == null) {
             return null;
@@ -463,7 +465,7 @@ public final class YamlDefinitionParser {
         return null;
     }
 
-    private Boolean bool(Object v, String path) {
+    private @Nullable Boolean bool(@Nullable Object v, String path) {
         String s = scalar(v, path);
         if (s == null) {
             return null;
@@ -480,7 +482,7 @@ public final class YamlDefinitionParser {
 
     // ---- 構造 ----
 
-    private String scalar(Object v, String path) {
+    private @Nullable String scalar(@Nullable Object v, String path) {
         if (v instanceof String s && !s.isEmpty()) {
             return s;
         }
@@ -493,13 +495,13 @@ public final class YamlDefinitionParser {
     }
 
     /** scalar と同じだが、エラーの場合は空文字列を返す（switch で使う）。 */
-    private String scalarOrEmpty(Object v, String path) {
+    private String scalarOrEmpty(@Nullable Object v, String path) {
         String s = scalar(v, path);
         return s == null ? "" : s;
     }
 
     @SuppressWarnings("unchecked")
-    private Map<String, Object> map(Object v, String path) {
+    private @Nullable Map<String, @Nullable Object> map(@Nullable Object v, String path) {
         if (v instanceof Map<?, ?> m) {
             for (Object key : m.keySet()) {
                 if (!(key instanceof String)) {
@@ -507,13 +509,13 @@ public final class YamlDefinitionParser {
                     return null;
                 }
             }
-            return (Map<String, Object>) m;
+            return (Map<String, @Nullable Object>) m;
         }
         error(path, v == null || "".equals(v) ? "値がありません" : "マッピングで指定してください");
         return null;
     }
 
-    private <T> List<T> list(Object v, String path, BiFunction<Object, String, T> element) {
+    private <T> @Nullable List<T> list(@Nullable Object v, String path, BiFunction<@Nullable Object, String, @Nullable T> element) {
         if (!(v instanceof List<?> l)) {
             error(path, v == null || "".equals(v) ? "値がありません" : "リストで指定してください");
             return null;
@@ -532,7 +534,7 @@ public final class YamlDefinitionParser {
     }
 
     /** 未知の項目と必須項目を検証する。エラーがあれば false。 */
-    private boolean keys(Map<String, Object> m, String path, Set<String> allowed, Set<String> required) {
+    private boolean keys(Map<String, @Nullable Object> m, String path, Set<String> allowed, Set<String> required) {
         boolean ok = true;
         for (String key : m.keySet()) {
             if (!allowed.contains(key)) {

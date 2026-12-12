@@ -1,11 +1,18 @@
+import net.ltgt.gradle.errorprone.CheckSeverity
+import net.ltgt.gradle.errorprone.errorprone
+
 plugins {
     `java-library`
+    alias(libs.plugins.errorprone)
 }
 
 group = "cherry"
 version = "0.1.0-SNAPSHOT"
 
 java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
     withSourcesJar()
     withJavadocJar()
 }
@@ -15,18 +22,28 @@ repositories {
 }
 
 dependencies {
-    implementation("org.snakeyaml:snakeyaml-engine:3.2")
+    api(libs.jspecify)
+    implementation(libs.snakeyaml.engine)
+    implementation(libs.slf4j.api)
 
-    testImplementation(platform("org.junit:junit-bom:6.1.3"))
-    testImplementation("org.junit.jupiter:junit-jupiter")
-    testImplementation("org.assertj:assertj-core:3.27.7")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    errorprone(libs.errorprone.core)
+    errorprone(libs.nullaway)
+
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter)
+    testImplementation(libs.assertj.core)
+    testRuntimeOnly(libs.junit.platform.launcher)
+    testRuntimeOnly(libs.slf4j.simple)
 }
 
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
-    options.release = 21
     options.compilerArgs.addAll(listOf("-Xlint:all", "-Werror"))
+    options.errorprone {
+        check("NullAway", CheckSeverity.ERROR)
+        option("NullAway:OnlyNullMarked", "true")
+        option("NullAway:JSpecifyMode", "true")
+    }
 }
 
 tasks.withType<Javadoc>().configureEach {
@@ -39,4 +56,9 @@ tasks.withType<Javadoc>().configureEach {
 
 tasks.test {
     useJUnitPlatform()
+}
+
+tasks.compileTestJava {
+    // 試験メソッド名に日本語を使うため
+    options.errorprone.disable("UnicodeInCode")
 }

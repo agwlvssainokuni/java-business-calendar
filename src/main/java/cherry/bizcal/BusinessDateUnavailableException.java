@@ -1,6 +1,7 @@
 package cherry.bizcal;
 
 import java.io.Serial;
+import org.jspecify.annotations.Nullable;
 
 /**
  * {@code managed} 方式の業務日付を取得できないときに送出する。
@@ -12,7 +13,7 @@ public class BusinessDateUnavailableException extends BizcalException {
 
     private final String calendarName;
 
-    public BusinessDateUnavailableException(String calendarName, String detail, Throwable cause) {
+    public BusinessDateUnavailableException(String calendarName, String detail, @Nullable Throwable cause) {
         super("業務日付を取得できません: " + calendarName + " (" + detail + ")", cause);
         this.calendarName = calendarName;
     }

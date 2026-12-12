@@ -4,9 +4,10 @@
 業務日付・業務日時、締め日で区切る業務年月、開始月で区切る業務年、営業日の判定と計算を、
 1つの窓口 `cherry.bizcal.Bizcal` に集約します。
 
-- Java 21 以上
-- ビルド: Gradle Wrapper（`./gradlew build`）
-- 依存: [SnakeYAML Engine](https://bitbucket.org/snakeyaml/snakeyaml-engine)（YAML の読み込みだけに使用）
+- Java 25 以上
+- ビルド: Gradle Wrapper（`./gradlew build`）。依存のバージョンは `gradle/libs.versions.toml`（バージョンカタログ）で管理します。Error Prone + NullAway で null 安全性を検査します
+- null 注釈: [JSpecify](https://jspecify.dev/)。全パッケージが `@NullMarked`（null を取りうる箇所だけ `@Nullable`）
+- 依存: [SnakeYAML Engine](https://bitbucket.org/snakeyaml/snakeyaml-engine)（YAML の読み込み）、[SLF4J](https://www.slf4j.org/) API（ログ）
 
 ## 使い方
 
@@ -79,7 +80,7 @@ bizcal.close();    // 一定間隔の変更確認を止める
   書式エラー（YAML の解析、必須項目、未知の項目など）は全ファイル分をまとめて報告します。
   書式エラーがあると意味の検証（参照、単調性など）には進みません。
 - **`.yaml` 拡張子**のファイルは黙って無視せず、定義エラーにします。
-- **ログ**は `System.Logger` に出力します（SLF4J などへはアプリケーション側でブリッジしてください）。
+- **ログ**は SLF4J（ロガー名 `cherry.bizcal.DefaultBizcal`）に出力します。実装（Logback など）はアプリケーション側で用意してください。
 
 ## 試験
 

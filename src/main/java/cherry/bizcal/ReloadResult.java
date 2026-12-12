@@ -2,6 +2,7 @@ package cherry.bizcal;
 
 import java.util.List;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 読み直しの結果。
@@ -10,7 +11,7 @@ import java.util.Objects;
  * @param errors 定義エラー（{@link Status#FAILED} の場合）
  * @param cause  失敗の原因（{@link Status#FAILED} の場合）
  */
-public record ReloadResult(Status status, List<DefinitionError> errors, Throwable cause) {
+public record ReloadResult(Status status, List<DefinitionError> errors, @Nullable Throwable cause) {
 
     /** 結果の種類。 */
     public enum Status {

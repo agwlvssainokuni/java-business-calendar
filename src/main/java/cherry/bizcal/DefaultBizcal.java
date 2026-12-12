@@ -6,7 +6,6 @@ import cherry.bizcal.internal.CalendarCompiler;
 import cherry.bizcal.internal.CompiledCalendar;
 import cherry.bizcal.spi.BusinessDateStore;
 import cherry.bizcal.spi.CalendarSource;
-import java.lang.System.Logger.Level;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -21,6 +20,9 @@ import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * {@link Bizcal} の標準実装。
@@ -39,7 +41,7 @@ import java.util.concurrent.TimeUnit;
  */
 public final class DefaultBizcal implements Bizcal, AutoCloseable {
 
-    private static final System.Logger LOG = System.getLogger(DefaultBizcal.class.getName());
+    private static final Logger LOG = LoggerFactory.getLogger(DefaultBizcal.class);
 
     /** 不変のスナップショット。 */
     private record Snapshot(Map<String, CompiledCalendar> calendars, CalendarDefinitions definitions,
@@ -48,16 +50,16 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
 
     private final CalendarSource source;
     private final String defaultCalendar;
-    private final BusinessDateStore businessDateStore;
+    private final @Nullable BusinessDateStore businessDateStore;
     private final Clock clock;
     private final List<BizcalListener> listeners;
-    private final ScheduledExecutorService scheduler;
+    private final @Nullable ScheduledExecutorService scheduler;
 
     private volatile Snapshot snapshot;
 
     private DefaultBizcal(Builder b) {
-        this.source = b.source;
-        this.defaultCalendar = b.defaultCalendar;
+        this.source = requireArg(b.source, "source");
+        this.defaultCalendar = requireArg(b.defaultCalendar, "defaultCalendar");
         this.businessDateStore = b.businessDateStore;
         this.clock = b.clock;
         this.listeners = List.copyOf(b.listeners);
@@ -72,7 +74,7 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
                 return t;
             });
             long millis = b.reloadInterval.toMillis();
-            scheduler.scheduleWithFixedDelay(this::reloadQuietly, millis, millis, TimeUnit.MILLISECONDS);
+            var _ = scheduler.scheduleWithFixedDelay(this::reloadQuietly, millis, millis, TimeUnit.MILLISECONDS);
         } else {
             this.scheduler = null;
         }
@@ -117,18 +119,18 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
                 } else {
                     snapshot = createSnapshot(definitions, fingerprint);
                     result = ReloadResult.applied();
-                    LOG.log(Level.INFO, "業務カレンダーの定義を読み直しました");
+                    LOG.info("業務カレンダーの定義を読み直しました");
                 }
             }
         } catch (RuntimeException e) {
             result = ReloadResult.failed(e);
-            LOG.log(Level.ERROR, "業務カレンダーの定義の読み直しに失敗したため、直前の定義を使い続けます", e);
+            LOG.error("業務カレンダーの定義の読み直しに失敗したため、直前の定義を使い続けます", e);
         }
         for (BizcalListener listener : listeners) {
             try {
                 listener.onReload(result);
             } catch (RuntimeException e) {
-                LOG.log(Level.WARNING, "読み直しの通知に失敗しました", e);
+                LOG.warn("読み直しの通知に失敗しました", e);
             }
         }
         return result;
@@ -138,7 +140,7 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
         try {
             reload();
         } catch (Throwable t) {
-            LOG.log(Level.ERROR, "業務カレンダーの定義の変更確認に失敗しました", t);
+            LOG.error("業務カレンダーの定義の変更確認に失敗しました", t);
         }
     }
 
@@ -165,7 +167,7 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
         return calendar(defaultCalendar);
     }
 
-    private static <T> T requireArg(T value, String name) {
+    private static <T> T requireArg(@Nullable T value, String name) {
         if (value == null) {
             throw new IllegalArgumentException(name + " が null です");
         }
@@ -197,9 +199,13 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
     }
 
     private LocalDate managedDate(CompiledCalendar c) {
+        BusinessDateStore store = businessDateStore;
+        if (store == null) {
+            throw new BusinessDateUnavailableException(c.id(), "BusinessDateStore が設定されていません", null);
+        }
         Optional<LocalDate> date;
         try {
-            date = businessDateStore.getBusinessDate(c.id());
+            date = store.getBusinessDate(c.id());
         } catch (RuntimeException e) {
             throw new BusinessDateUnavailableException(c.id(), "保存先からの取得に失敗しました", e);
         }
@@ -571,11 +577,11 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
     /** {@link DefaultBizcal} のビルダー。 */
     public static final class Builder {
 
-        private CalendarSource source;
-        private String defaultCalendar;
-        private BusinessDateStore businessDateStore;
+        private @Nullable CalendarSource source;
+        private @Nullable String defaultCalendar;
+        private @Nullable BusinessDateStore businessDateStore;
         private Clock clock = Clock.systemUTC();
-        private Duration reloadInterval;
+        private @Nullable Duration reloadInterval;
         private final List<BizcalListener> listeners = new ArrayList<>();
 
         private Builder() {

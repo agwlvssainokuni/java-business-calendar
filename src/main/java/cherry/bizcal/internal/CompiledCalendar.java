@@ -8,6 +8,7 @@ import java.time.Year;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 有効範囲分の計算を済ませた、1つのカレンダーの不変な構造。
@@ -39,7 +40,7 @@ public final class CompiledCalendar {
     /** 締め日の配列の先頭に対応する業務年月。 */
     private final YearMonth monthBase;
     /** 業務年月 monthBase + k の締め日。確定できない場合（有効範囲外）は null。 */
-    private final LocalDate[] closings;
+    private final @Nullable LocalDate[] closings;
     /**
      * 二分探索用の締め日（エポック日）。先頭は有効範囲より前、末尾は有効範囲の末日以降であることだけが
      * 分かっていればよいので、確定できない場合は番兵値を入れる。
@@ -53,7 +54,7 @@ public final class CompiledCalendar {
 
     CompiledCalendar(String id, ZoneId timezone, BusinessDateSource businessDateSource, LocalTime dayStart,
             LocalDate from, LocalDate to, long[] workdayBits, int[] cumulative,
-            YearMonth monthBase, LocalDate[] closings, long[] closingKeys,
+            YearMonth monthBase, @Nullable LocalDate[] closings, long[] closingKeys,
             int[] yearRuleFrom, int[] yearRuleStartMonth) {
         this.id = id;
         this.timezone = timezone;
@@ -186,10 +187,11 @@ public final class CompiledCalendar {
 
     public LocalDate firstDayOfYearMonth(YearMonth month) {
         int k = monthIndex(month);
-        if (k < 1 || k >= closings.length || closings[k - 1] == null) {
+        LocalDate previousClosing = k < 1 || k >= closings.length ? null : closings[k - 1];
+        if (previousClosing == null) {
             throw outOfCoverage("業務年月 " + month + " の初日が有効範囲外です");
         }
-        LocalDate first = closings[k - 1].plusDays(1);
+        LocalDate first = previousClosing.plusDays(1);
         if (!inCoverage(first)) {
             throw outOfCoverage("業務年月 " + month + " の初日 " + first + " が有効範囲外です");
         }
@@ -198,10 +200,10 @@ public final class CompiledCalendar {
 
     public LocalDate lastDayOfYearMonth(YearMonth month) {
         int k = monthIndex(month);
-        if (k < 0 || k >= closings.length || closings[k] == null) {
+        LocalDate last = k < 0 || k >= closings.length ? null : closings[k];
+        if (last == null) {
             throw outOfCoverage("業務年月 " + month + " の末日が有効範囲外です");
         }
-        LocalDate last = closings[k];
         if (!inCoverage(last)) {
             throw outOfCoverage("業務年月 " + month + " の末日 " + last + " が有効範囲外です");
         }

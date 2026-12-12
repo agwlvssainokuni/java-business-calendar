@@ -26,8 +26,10 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 定義の意味を検証し、計算済みの構造 {@link CompiledCalendar} に変換する。
@@ -147,13 +149,13 @@ public final class CalendarCompiler {
         private final String origin;
         private int errorCount;
 
-        private Set<DayOfWeek> weekdays;
-        private Set<LocalDate> holidays;
-        private Map<LocalDate, Boolean> workdayExceptions;
-        private Map<YearMonth, LocalDate> closingExceptions;
+        private final Set<DayOfWeek> weekdays = EnumSet.noneOf(DayOfWeek.class);
+        private final Set<LocalDate> holidays = new HashSet<>();
+        private final Map<LocalDate, Boolean> workdayExceptions = new HashMap<>();
+        private final Map<YearMonth, LocalDate> closingExceptions = new HashMap<>();
         /** 営業日かどうかが分かる範囲（参照する休日セットの有効範囲の共通部分）。 */
-        private LocalDate knownFrom;
-        private LocalDate knownTo;
+        private LocalDate knownFrom = LocalDate.MIN;
+        private LocalDate knownTo = LocalDate.MAX;
 
         CalendarBuilder(CalendarDefinition def, Map<String, HolidaySetDefinition> holidaySets, boolean storeAvailable,
                 List<DefinitionError> errors) {
@@ -169,7 +171,7 @@ public final class CalendarCompiler {
             errorCount++;
         }
 
-        CompiledCalendar build() {
+        @Nullable CompiledCalendar build() {
             validate();
             if (errorCount > 0) {
                 return null;
@@ -192,7 +194,7 @@ public final class CalendarCompiler {
             int[] yearRuleStartMonth = new int[yearRuleFrom.length];
             for (int i = 0; i < yearRuleFrom.length; i++) {
                 YearRule r = def.years().rules().get(i);
-                yearRuleFrom[i] = i == 0 ? Integer.MIN_VALUE : r.from().getValue();
+                yearRuleFrom[i] = i == 0 ? Integer.MIN_VALUE : Objects.requireNonNull(r.from()).getValue();
                 yearRuleStartMonth[i] = r.startMonth();
             }
 
@@ -207,7 +209,7 @@ public final class CalendarCompiler {
             }
 
             int n = bounds.size();
-            LocalDate[] closings = new LocalDate[n];
+            @Nullable LocalDate[] closings = new LocalDate[n];
             long[] keys = new long[n];
             for (int k = 0; k < n; k++) {
                 Bound b = bounds.get(k);
@@ -256,7 +258,6 @@ public final class CalendarCompiler {
 
         private void validateWorkdays() {
             var wd = def.workdays();
-            weekdays = EnumSet.noneOf(DayOfWeek.class);
             if (wd.weekdays().isEmpty()) {
                 error("workdays.weekdays", "営業曜日を1つ以上指定してください");
             }
@@ -269,7 +270,6 @@ public final class CalendarCompiler {
                 }
             }
 
-            holidays = new HashSet<>();
             knownFrom = LocalDate.MIN;
             knownTo = LocalDate.MAX;
             Set<String> seenSets = new HashSet<>();
@@ -300,7 +300,6 @@ public final class CalendarCompiler {
                 }
             }
 
-            workdayExceptions = new HashMap<>();
             for (int i = 0; i < wd.exceptions().size(); i++) {
                 WorkdayException ex = wd.exceptions().get(i);
                 if (workdayExceptions.putIfAbsent(ex.date(), ex.workday()) != null) {
@@ -337,7 +336,6 @@ public final class CalendarCompiler {
                 }
             }
 
-            closingExceptions = new HashMap<>();
             List<ClosingException> exs = def.months().exceptions();
             for (int i = 0; i < exs.size(); i++) {
                 ClosingException ex = exs.get(i);
@@ -377,7 +375,7 @@ public final class CalendarCompiler {
         // ---- 営業日 ----
 
         /** 営業日かどうか。分からない（休日セットの有効範囲外）なら null。 */
-        private Boolean workdayOrUnknown(LocalDate d) {
+        private @Nullable Boolean workdayOrUnknown(LocalDate d) {
             Boolean ex = workdayExceptions.get(d);
             if (ex != null) {
                 return ex;
@@ -401,7 +399,7 @@ public final class CalendarCompiler {
         private MonthRule monthRule(YearMonth m) {
             List<MonthRule> rules = def.months().rules();
             MonthRule rule = rules.get(0);
-            for (int i = 1; i < rules.size() && !rules.get(i).from().isAfter(m); i++) {
+            for (int i = 1; i < rules.size() && !Objects.requireNonNull(rules.get(i).from()).isAfter(m); i++) {
                 rule = rules.get(i);
             }
             return rule;
@@ -452,7 +450,7 @@ public final class CalendarCompiler {
                 }
                 d = d.plusDays(step);
             }
-            if (last == null) {
+            if (first == null || last == null) {
                 throw new NoWorkdayException("業務年月 " + m + " の締め日を補正する営業日が " + raw + " から "
                         + ADJUST_SEARCH_LIMIT + " 日以内に見つかりません");
             }
@@ -465,7 +463,7 @@ public final class CalendarCompiler {
          * @param bounds 締め日を詰める（先頭は有効範囲の初日より前、末尾は有効範囲の末日以降）
          * @return bounds の先頭に対応する業務年月。エラーなら null
          */
-        private YearMonth buildMonthBoundaries(List<Bound> bounds) {
+        private @Nullable YearMonth buildMonthBoundaries(List<Bound> bounds) {
             LocalDate from = def.coverage().from();
             LocalDate to = def.coverage().to();
             try {
@@ -522,7 +520,7 @@ public final class CalendarCompiler {
                     bounds.add(b);
                 }
             } catch (NoWorkdayException e) {
-                error("months", e.getMessage());
+                error("months", String.valueOf(e.getMessage()));
                 return null;
             }
         }
