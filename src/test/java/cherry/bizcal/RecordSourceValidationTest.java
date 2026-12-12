@@ -18,25 +18,15 @@ package cherry.bizcal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.assertj.core.api.Assertions.tuple;
 
-import cherry.bizcal.definition.BusinessDateDefinition;
-import cherry.bizcal.definition.BusinessDateSource;
-import cherry.bizcal.definition.CalendarDefinition;
-import cherry.bizcal.definition.CalendarDefinitions;
+import cherry.bizcal.TestDefinitions.CalendarBuilder;
 import cherry.bizcal.definition.ClosingDay;
-import cherry.bizcal.definition.ClosingRule;
-import cherry.bizcal.definition.DateRange;
-import cherry.bizcal.definition.MonthRule;
-import cherry.bizcal.definition.MonthsDefinition;
-import cherry.bizcal.definition.WorkdaysDefinition;
-import cherry.bizcal.definition.YearRule;
-import cherry.bizcal.definition.YearsDefinition;
 import cherry.bizcal.engine.DefaultBizcal;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.Year;
 import java.time.YearMonth;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
@@ -48,82 +38,66 @@ import org.junit.jupiter.api.Test;
  */
 class RecordSourceValidationTest {
 
-    private static final CalendarDefinition VALID = new CalendarDefinition(
-            "db:calendar/test", "test", ZoneId.of("Asia/Tokyo"),
-            new DateRange(LocalDate.of(2024, 1, 1), LocalDate.of(2025, 12, 31)),
-            new BusinessDateDefinition(BusinessDateSource.CLOCK, null),
-            new WorkdaysDefinition(List.of(DayOfWeek.MONDAY, DayOfWeek.FRIDAY), List.of(), List.of()),
-            new MonthsDefinition(List.of(new MonthRule(null, new ClosingRule(ClosingDay.of(20), AdjustMethod.NONE))), List.of()),
-            new YearsDefinition(List.of(new YearRule(null, 4))));
+    /** 月・金営業、20 日締め、4 月開始、有効範囲 2024〜2025 年。出所は db:calendar/test。 */
+    private static CalendarBuilder valid() {
+        return TestDefinitions.calendar("test").origin("db:calendar/test").weekdays(DayOfWeek.MONDAY, DayOfWeek.FRIDAY);
+    }
 
-    private static DefaultBizcal build(CalendarDefinition cal) {
-        return DefaultBizcal.builder().source(() -> new CalendarDefinitions(List.of(cal), List.of()))
+    private static DefaultBizcal build(UnaryOperator<CalendarBuilder> change) {
+        return DefaultBizcal.builder().source(TestDefinitions.source(change.apply(valid()).build()))
                 .defaultCalendar("test").build();
     }
 
-    private static List<DefinitionError> errors(UnaryOperator<CalendarDefinition> change) {
-        var e = catchThrowableOfType(CalendarDefinitionException.class, () -> build(change.apply(VALID)));
+    private static List<DefinitionError> errors(UnaryOperator<CalendarBuilder> change) {
+        var e = catchThrowableOfType(CalendarDefinitionException.class, () -> build(change));
         assertThat(e).as("CalendarDefinitionException が送出されること").isNotNull();
         return e.getErrors();
     }
 
-    private static CalendarDefinition withMonths(CalendarDefinition c, MonthsDefinition months) {
-        return new CalendarDefinition(c.origin(), c.id(), c.timezone(), c.coverage(), c.businessDate(), c.workdays(), months, c.years());
-    }
-
-    private static CalendarDefinition withYears(CalendarDefinition c, YearsDefinition years) {
-        return new CalendarDefinition(c.origin(), c.id(), c.timezone(), c.coverage(), c.businessDate(), c.workdays(), c.months(), years);
-    }
-
-    private static CalendarDefinition withCoverage(CalendarDefinition c, DateRange coverage) {
-        return new CalendarDefinition(c.origin(), c.id(), c.timezone(), coverage, c.businessDate(), c.workdays(), c.months(), c.years());
-    }
-
-    private static MonthsDefinition closingDay(int day) {
-        return new MonthsDefinition(List.of(new MonthRule(null, new ClosingRule(ClosingDay.of(day), AdjustMethod.NONE))), List.of());
+    private static UnaryOperator<CalendarBuilder> closingDay(int day) {
+        return b -> b.closing(ClosingDay.of(day), AdjustMethod.NONE);
     }
 
     @Test
     void 正しい定義は読み込める() {
-        var b = build(VALID);
+        var b = build(c -> c);
         assertThat(b.lastDayOfYearMonth(YearMonth.of(2024, 5))).isEqualTo("2024-05-20");
     }
 
     @Test
     void 締め日のdayが0でも月末とはみなさない() {
         // 月末は ClosingDay.END（endOfMonth = true）で表す。0 は単に範囲外の日
-        assertThat(errors(c -> withMonths(c, closingDay(0)))).extracting(DefinitionError::item)
+        assertThat(errors(closingDay(0))).extracting(DefinitionError::item)
                 .containsExactly("months.rules[0].closing.day");
-        var end = new MonthsDefinition(List.of(new MonthRule(null, new ClosingRule(ClosingDay.END, AdjustMethod.NONE))), List.of());
-        assertThat(build(withMonths(VALID, end)).lastDayOfYearMonth(YearMonth.of(2024, 2))).isEqualTo("2024-02-29");
+        assertThat(build(c -> c.closing(ClosingDay.END, AdjustMethod.NONE)).lastDayOfYearMonth(YearMonth.of(2024, 2)))
+                .isEqualTo("2024-02-29");
     }
 
     @Test
     void 締め日のdayが範囲外() {
-        assertThat(errors(c -> withMonths(c, closingDay(0)))).extracting(DefinitionError::origin, DefinitionError::item)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple("db:calendar/test", "months.rules[0].closing.day"));
-        assertThat(errors(c -> withMonths(c, closingDay(32)))).extracting(DefinitionError::item)
+        assertThat(errors(closingDay(0))).extracting(DefinitionError::origin, DefinitionError::item)
+                .containsExactly(tuple("db:calendar/test", "months.rules[0].closing.day"));
+        assertThat(errors(closingDay(32))).extracting(DefinitionError::item)
                 .containsExactly("months.rules[0].closing.day");
         // 端の値は受け付ける
-        assertThat(build(withMonths(VALID, closingDay(1))).lastDayOfYearMonth(YearMonth.of(2024, 5))).isEqualTo("2024-05-01");
-        assertThat(build(withMonths(VALID, closingDay(31))).lastDayOfYearMonth(YearMonth.of(2024, 4))).isEqualTo("2024-04-30");
+        assertThat(build(closingDay(1)).lastDayOfYearMonth(YearMonth.of(2024, 5))).isEqualTo("2024-05-01");
+        assertThat(build(closingDay(31)).lastDayOfYearMonth(YearMonth.of(2024, 4))).isEqualTo("2024-04-30");
     }
 
     @Test
     void 業務年の開始月が範囲外() {
-        assertThat(errors(c -> withYears(c, new YearsDefinition(List.of(new YearRule(null, 0)))))).extracting(DefinitionError::item)
+        assertThat(errors(c -> c.startMonth(0))).extracting(DefinitionError::item)
                 .containsExactly("years.rules[0].startMonth");
-        assertThat(errors(c -> withYears(c, new YearsDefinition(List.of(new YearRule(null, 13)))))).extracting(DefinitionError::item)
+        assertThat(errors(c -> c.startMonth(13))).extracting(DefinitionError::item)
                 .containsExactly("years.rules[0].startMonth");
-        assertThat(build(withYears(VALID, new YearsDefinition(List.of(new YearRule(null, 12))))).firstDayOfYear(Year.of(2024)))
-                .isEqualTo("2024-11-21");
+        assertThat(build(c -> c.startMonth(12)).firstDayOfYear(Year.of(2024))).isEqualTo("2024-11-21");
     }
 
     @Test
     void 規則が空() {
-        assertThat(errors(c -> withMonths(c, new MonthsDefinition(List.of(), List.of())))).extracting(DefinitionError::item)
+        assertThat(errors(c -> c.monthRules(List.of()))).extracting(DefinitionError::item)
                 .containsExactly("months.rules");
-        assertThat(errors(c -> withYears(c, new YearsDefinition(List.of())))).extracting(DefinitionError::item)
+        assertThat(errors(c -> c.yearRules(List.of()))).extracting(DefinitionError::item)
                 .containsExactly("years.rules");
     }
 
@@ -131,11 +105,9 @@ class RecordSourceValidationTest {
     void 有効範囲の長さの上限() {
         // 上限は 366,000 日（約1000年）。上限ちょうどは受け付け、1日超えるとエラー
         LocalDate from = LocalDate.of(1500, 1, 1);
-        var max = new DateRange(from, from.plusDays(366_000 - 1));
-        var over = new DateRange(from, from.plusDays(366_000));
         boolean monOrFri = from.getDayOfWeek() == DayOfWeek.MONDAY || from.getDayOfWeek() == DayOfWeek.FRIDAY;
-        assertThat(build(withCoverage(VALID, max)).isWorkday(from)).isEqualTo(monOrFri);
-        assertThat(errors(c -> withCoverage(c, over))).singleElement().satisfies(e -> {
+        assertThat(build(c -> c.coverage(from, from.plusDays(366_000 - 1))).isWorkday(from)).isEqualTo(monOrFri);
+        assertThat(errors(c -> c.coverage(from, from.plusDays(366_000)))).singleElement().satisfies(e -> {
             assertThat(e.item()).isEqualTo("coverage");
             assertThat(e.message()).contains("長すぎます");
         });

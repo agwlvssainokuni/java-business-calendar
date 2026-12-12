@@ -20,29 +20,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
-import cherry.bizcal.definition.BusinessDateDefinition;
-import cherry.bizcal.definition.BusinessDateSource;
-import cherry.bizcal.definition.CalendarDefinition;
 import cherry.bizcal.definition.CalendarDefinitions;
 import cherry.bizcal.definition.ClosingDay;
-import cherry.bizcal.definition.ClosingException;
 import cherry.bizcal.definition.ClosingRule;
 import cherry.bizcal.definition.DateRange;
-import cherry.bizcal.definition.Holiday;
-import cherry.bizcal.definition.HolidaySetDefinition;
 import cherry.bizcal.definition.MonthRule;
-import cherry.bizcal.definition.MonthsDefinition;
-import cherry.bizcal.definition.WorkdayException;
-import cherry.bizcal.definition.WorkdaysDefinition;
 import cherry.bizcal.definition.YearRule;
-import cherry.bizcal.definition.YearsDefinition;
 import cherry.bizcal.engine.DefaultBizcal;
 import cherry.bizcal.spi.CalendarSource;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.Year;
 import java.time.YearMonth;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -153,17 +142,17 @@ class InvariantTest {
         }
 
         CalendarDefinitions definitions() {
-            var hsA = new HolidaySetDefinition("hs-a", "hs-a", hsCoverage,
-                    holidaysA.stream().sorted().map(d -> new Holiday(d, null)).toList());
-            var hsB = new HolidaySetDefinition("hs-b", "hs-b", hsCoverageB,
-                    holidaysB.stream().sorted().map(d -> new Holiday(d, null)).toList());
-            var cal = new CalendarDefinition("cal", "cal", ZoneId.of("Asia/Tokyo"), new DateRange(from, to),
-                    new BusinessDateDefinition(BusinessDateSource.CLOCK, null),
-                    new WorkdaysDefinition(List.copyOf(weekdays), List.of("hs-a", "hs-b"),
-                            exceptions.entrySet().stream().map(e -> new WorkdayException(e.getKey(), e.getValue())).toList()),
-                    new MonthsDefinition(monthRules,
-                            closingExceptions.entrySet().stream().map(e -> new ClosingException(e.getKey(), e.getValue())).toList()),
-                    new YearsDefinition(yearRules));
+            var hsA = TestDefinitions.holidaySet("hs-a", hsCoverage, holidaysA);
+            var hsB = TestDefinitions.holidaySet("hs-b", hsCoverageB, holidaysB);
+            var cal = TestDefinitions.calendar("cal")
+                    .coverage(from, to)
+                    .weekdays(weekdays)
+                    .holidaySets("hs-a", "hs-b")
+                    .exceptions(exceptions)
+                    .monthRules(monthRules)
+                    .closingExceptions(closingExceptions)
+                    .yearRules(yearRules)
+                    .build();
             return new CalendarDefinitions(List.of(cal), List.of(hsA, hsB));
         }
 

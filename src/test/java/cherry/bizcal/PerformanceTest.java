@@ -18,27 +18,14 @@ package cherry.bizcal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cherry.bizcal.definition.BusinessDateDefinition;
-import cherry.bizcal.definition.BusinessDateSource;
-import cherry.bizcal.definition.CalendarDefinition;
 import cherry.bizcal.definition.CalendarDefinitions;
 import cherry.bizcal.definition.ClosingDay;
-import cherry.bizcal.definition.ClosingRule;
 import cherry.bizcal.definition.DateRange;
-import cherry.bizcal.definition.Holiday;
-import cherry.bizcal.definition.HolidaySetDefinition;
-import cherry.bizcal.definition.MonthRule;
-import cherry.bizcal.definition.MonthsDefinition;
-import cherry.bizcal.definition.WorkdaysDefinition;
-import cherry.bizcal.definition.YearRule;
-import cherry.bizcal.definition.YearsDefinition;
 import cherry.bizcal.engine.DefaultBizcal;
 import cherry.bizcal.internal.CalendarCompiler;
 import cherry.bizcal.internal.CompiledCalendar;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.Year;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -65,17 +52,16 @@ class PerformanceTest {
 
     private static CalendarDefinitions definitions(LocalDate from, LocalDate to) {
         // 平日営業、毎年1月1日が休日、20日締め・前営業日補正、4月開始
-        List<Holiday> holidays = new ArrayList<>();
+        List<LocalDate> newYearsDays = new ArrayList<>();
         for (int y = from.getYear(); y <= to.getYear(); y++) {
-            holidays.add(new Holiday(LocalDate.of(y, 1, 1), null));
+            newYearsDays.add(LocalDate.of(y, 1, 1));
         }
-        var hs = new HolidaySetDefinition("hs", "hs", new DateRange(from.minusYears(1), to.plusYears(1)), holidays);
-        var cal = new CalendarDefinition("cal", "cal", ZoneId.of("Asia/Tokyo"), new DateRange(from, to),
-                new BusinessDateDefinition(BusinessDateSource.CLOCK, null),
-                new WorkdaysDefinition(List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
-                        DayOfWeek.THURSDAY, DayOfWeek.FRIDAY), List.of("hs"), List.of()),
-                new MonthsDefinition(List.of(new MonthRule(null, new ClosingRule(ClosingDay.of(20), AdjustMethod.PRECEDING))), List.of()),
-                new YearsDefinition(List.of(new YearRule(null, 4))));
+        var hs = TestDefinitions.holidaySet("hs", new DateRange(from.minusYears(1), to.plusYears(1)), newYearsDays);
+        var cal = TestDefinitions.calendar("cal")
+                .coverage(from, to)
+                .holidaySets("hs")
+                .closing(ClosingDay.of(20), AdjustMethod.PRECEDING)
+                .build();
         return new CalendarDefinitions(List.of(cal), List.of(hs));
     }
 
