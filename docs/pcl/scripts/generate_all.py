@@ -13,6 +13,7 @@ SCRIPTS = [
     "overload.py",
     "yaml_parser.py",
     "record_source.py",
+    "daylight_saving.py",
 ]
 
 here = Path(__file__).resolve().parent

@@ -35,8 +35,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.Year;
 import java.time.YearMonth;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.zone.ZoneOffsetTransition;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -209,8 +213,39 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
         if (c.businessDateSource() == BusinessDateSource.MANAGED) {
             return managedDate(c);
         }
-        LocalDateTime local = LocalDateTime.ofInstant(clock.instant(), c.timezone());
-        return local.minusNanos(c.dayStart().toNanoOfDay()).toLocalDate();
+        return clockDate(clock.instant(), c.timezone(), c.dayStart());
+    }
+
+    /**
+     * {@code clock} 方式の業務日付。現在時刻から日替わり時刻を引いた日時の日付を基本とする。
+     *
+     * <p>夏時間の境目では、壁時計の時刻の計算だけだと業務日付が戻ることがある（日替わり時刻が1日に2回来る日）。
+     * そこで、業務日付が時間とともに戻らないよう、実際に日替わりする瞬間と比べて補正する。</p>
+     * <ul>
+     * <li>日替わり時刻が2回ある日は、1回目で日替わりする。</li>
+     * <li>日替わり時刻が存在しない日は、時計がその時刻を飛び越えた瞬間（夏時間の開始）に日替わりする。</li>
+     * </ul>
+     */
+    static LocalDate clockDate(Instant instant, ZoneId zone, LocalTime dayStart) {
+        LocalDate date = LocalDateTime.ofInstant(instant, zone).minusNanos(dayStart.toNanoOfDay()).toLocalDate();
+        if (!instant.isBefore(dayStartInstant(date.plusDays(1), zone, dayStart))) {
+            return date.plusDays(1);
+        }
+        if (instant.isBefore(dayStartInstant(date, zone, dayStart))) {
+            return date.minusDays(1);
+        }
+        return date;
+    }
+
+    /** 業務日付 date が始まる瞬間。 */
+    private static Instant dayStartInstant(LocalDate date, ZoneId zone, LocalTime dayStart) {
+        LocalDateTime local = date.atTime(dayStart);
+        ZoneOffsetTransition transition = zone.getRules().getTransition(local);
+        if (transition != null && transition.isGap()) {
+            return transition.getInstant();
+        }
+        // 2回ある時刻は早い方（夏時間のオフセット）
+        return ZonedDateTime.ofLocal(local, zone, null).toInstant();
     }
 
     private LocalDateTime now(CompiledCalendar c) {
