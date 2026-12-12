@@ -13,6 +13,9 @@
 
 ## 使い方
 
+定義ファイルの書き方、業務日付の決め方、問い合わせの意味、読み直し、拡張点、困ったときの対処は
+[ユーザーガイド](docs/user-guide.md) にまとめています。
+
 ```java
 import cherry.bizcal.engine.DefaultBizcal;
 
