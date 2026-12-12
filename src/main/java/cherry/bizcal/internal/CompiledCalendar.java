@@ -16,6 +16,7 @@
 
 package cherry.bizcal.internal;
 
+import cherry.bizcal.AdjustMethod;
 import cherry.bizcal.OutOfCoverageException;
 import cherry.bizcal.definition.BusinessDateSource;
 import java.time.LocalDate;
@@ -23,18 +24,12 @@ import java.time.LocalTime;
 import java.time.Year;
 import java.time.YearMonth;
 import java.time.ZoneId;
-import java.time.temporal.ChronoUnit;
-import org.jspecify.annotations.Nullable;
 
 /**
  * 有効範囲分の計算を済ませた、1つのカレンダーの不変な構造。
  *
- * <ul>
- * <li>営業日の判定: 日ごとのビット列（O(1)）</li>
- * <li>営業日数: 営業日数の累積和（O(1)）</li>
- * <li>N営業日後・前: 累積和の二分探索（O(log N)）</li>
- * <li>業務年月: 締め日の昇順配列と二分探索（O(log N)）</li>
- * </ul>
+ * <p>日付と有効範囲の扱い（範囲の検査、日付と番号の変換、範囲外の例外）だけをここで行い、計算は
+ * {@link WorkdayIndex}（営業日）・{@link MonthIndex}（業務年月）・{@link YearRules}（業務年）に任せる。</p>
  */
 public final class CompiledCalendar {
 
@@ -48,30 +43,12 @@ public final class CompiledCalendar {
     private final long fromEpochDay;
     private final int days;
 
-    /** ビット i が立っていれば from + i 日は営業日。 */
-    private final long[] workdayBits;
-    /** cumulative[i] = [from, from + i) の営業日数。長さは days + 1。 */
-    private final int[] cumulative;
-
-    /** 締め日の配列の先頭に対応する業務年月。 */
-    private final YearMonth monthBase;
-    /** 業務年月 monthBase + k の締め日。確定できない場合（有効範囲外）は null。 */
-    private final @Nullable LocalDate[] closings;
-    /**
-     * 二分探索用の締め日（エポック日）。先頭は有効範囲より前、末尾は有効範囲の末日以降であることだけが
-     * 分かっていればよいので、確定できない場合は番兵値を入れる。
-     */
-    private final long[] closingKeys;
-
-    /** 業務年の規則の適用開始年（先頭は Integer.MIN_VALUE）。 */
-    private final int[] yearRuleFrom;
-    /** 業務年の規則の開始月。 */
-    private final int[] yearRuleStartMonth;
+    private final WorkdayIndex workdays;
+    private final MonthIndex months;
+    private final YearRules years;
 
     CompiledCalendar(String id, ZoneId timezone, BusinessDateSource businessDateSource, LocalTime dayStart,
-            LocalDate from, LocalDate to, long[] workdayBits, int[] cumulative,
-            YearMonth monthBase, @Nullable LocalDate[] closings, long[] closingKeys,
-            int[] yearRuleFrom, int[] yearRuleStartMonth) {
+            LocalDate from, LocalDate to, WorkdayIndex workdays, MonthIndex months, YearRules years) {
         this.id = id;
         this.timezone = timezone;
         this.businessDateSource = businessDateSource;
@@ -80,13 +57,9 @@ public final class CompiledCalendar {
         this.to = to;
         this.fromEpochDay = from.toEpochDay();
         this.days = Math.toIntExact(to.toEpochDay() - fromEpochDay + 1);
-        this.workdayBits = workdayBits;
-        this.cumulative = cumulative;
-        this.monthBase = monthBase;
-        this.closings = closings;
-        this.closingKeys = closingKeys;
-        this.yearRuleFrom = yearRuleFrom;
-        this.yearRuleStartMonth = yearRuleStartMonth;
+        this.workdays = workdays;
+        this.months = months;
+        this.years = years;
     }
 
     public String id() {
@@ -128,16 +101,16 @@ public final class CompiledCalendar {
 
     /** 計算済み構造の大きさを返す。配列の要素の分だけを数え、オブジェクトのヘッダーなどは含まない。 */
     public Footprint footprint() {
-        return new Footprint(days, workdayBits.length * 8L, cumulative.length * 4L, closings.length);
+        return new Footprint(days, workdays.bitsBytes(), workdays.cumulativeBytes(), months.boundaryCount());
     }
 
     // ---- 営業日 ----
 
     public boolean isWorkday(LocalDate date) {
-        return bit(index(date));
+        return workdays.isWorkday(index(date));
     }
 
-    public LocalDate adjust(LocalDate date, cherry.bizcal.AdjustMethod method) {
+    public LocalDate adjust(LocalDate date, AdjustMethod method) {
         return switch (method) {
             case NONE -> {
                 index(date);
@@ -150,78 +123,36 @@ public final class CompiledCalendar {
 
     /** count(f, t)。 */
     public int count(LocalDate f, LocalDate t) {
-        int fi = index(f);
-        int ti = index(t);
-        if (fi > ti) {
-            return 0;
-        }
-        return cumulative[ti + 1] - cumulative[fi];
+        return workdays.count(index(f), index(t));
     }
 
     /** next(f, n) = min{ t ≥ f | count(f, t) = n }。 */
     public LocalDate next(LocalDate f, int n) {
-        int fi = index(f);
-        long target = (long) cumulative[fi] + n;
-        // cumulative[k] >= target となる最小の k（fi + 1 ≤ k ≤ days）
-        int lo = fi + 1;
-        int hi = days;
-        if (target > cumulative[days]) {
+        int t = workdays.next(index(f), n);
+        if (t < 0) {
             throw outOfCoverage(f + " から " + n + " 番目の営業日が有効範囲を超えます");
         }
-        while (lo < hi) {
-            int mid = (lo + hi) >>> 1;
-            if (cumulative[mid] >= target) {
-                hi = mid;
-            } else {
-                lo = mid + 1;
-            }
-        }
-        return date(lo - 1);
+        return date(t);
     }
 
     /** previous(f, n) = max{ t ≤ f | count(t, f) = n }。 */
     public LocalDate previous(LocalDate f, int n) {
-        int fi = index(f);
-        long target = (long) cumulative[fi + 1] - n;
-        if (target < 0) {
+        int t = workdays.previous(index(f), n);
+        if (t < 0) {
             throw outOfCoverage(f + " から過去へ " + n + " 番目の営業日が有効範囲を超えます");
         }
-        // cumulative[k] <= target となる最大の k（0 ≤ k ≤ fi）
-        int lo = 0;
-        int hi = fi;
-        while (lo < hi) {
-            int mid = (lo + hi + 1) >>> 1;
-            if (cumulative[mid] <= target) {
-                lo = mid;
-            } else {
-                hi = mid - 1;
-            }
-        }
-        return date(lo);
+        return date(t);
     }
 
     // ---- 業務年月 ----
 
     public YearMonth yearMonth(LocalDate date) {
         index(date);
-        long key = date.toEpochDay();
-        // closingKeys[k] >= key となる最小の k（先頭は必ず key 未満、末尾は必ず key 以上）
-        int lo = 1;
-        int hi = closingKeys.length - 1;
-        while (lo < hi) {
-            int mid = (lo + hi) >>> 1;
-            if (closingKeys[mid] >= key) {
-                hi = mid;
-            } else {
-                lo = mid + 1;
-            }
-        }
-        return monthBase.plusMonths(lo);
+        return months.monthOf(date);
     }
 
     public LocalDate firstDayOfYearMonth(YearMonth month) {
-        int k = monthIndex(month);
-        LocalDate previousClosing = k < 1 || k >= closings.length ? null : closings[k - 1];
+        LocalDate previousClosing = months.closing(month.minusMonths(1));
         if (previousClosing == null) {
             throw outOfCoverage("業務年月 " + month + " の初日が有効範囲外です");
         }
@@ -233,8 +164,7 @@ public final class CompiledCalendar {
     }
 
     public LocalDate lastDayOfYearMonth(YearMonth month) {
-        int k = monthIndex(month);
-        LocalDate last = k < 0 || k >= closings.length ? null : closings[k];
+        LocalDate last = months.closing(month);
         if (last == null) {
             throw outOfCoverage("業務年月 " + month + " の末日が有効範囲外です");
         }
@@ -248,7 +178,7 @@ public final class CompiledCalendar {
 
     /** 業務年 Y の開始月 S(Y)。 */
     public YearMonth startOfYear(int year) {
-        return YearMonth.of(year, startMonthOf(year, yearRuleFrom, yearRuleStartMonth));
+        return years.startOf(year);
     }
 
     public Year year(LocalDate date) {
@@ -273,14 +203,6 @@ public final class CompiledCalendar {
         }
     }
 
-    static int startMonthOf(int year, int[] ruleFrom, int[] ruleStartMonth) {
-        int k = 0;
-        for (int i = 1; i < ruleFrom.length && ruleFrom[i] <= year; i++) {
-            k = i;
-        }
-        return ruleStartMonth[k];
-    }
-
     // ---- 補助 ----
 
     private boolean inCoverage(LocalDate date) {
@@ -297,15 +219,6 @@ public final class CompiledCalendar {
 
     private LocalDate date(int index) {
         return LocalDate.ofEpochDay(fromEpochDay + index);
-    }
-
-    private boolean bit(int index) {
-        return (workdayBits[index >>> 6] & (1L << index)) != 0;
-    }
-
-    private int monthIndex(YearMonth month) {
-        long k = ChronoUnit.MONTHS.between(monthBase, month);
-        return k < Integer.MIN_VALUE || k > Integer.MAX_VALUE ? -1 : (int) k;
     }
 
     private OutOfCoverageException outOfCoverage(String detail) {

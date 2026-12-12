@@ -196,53 +196,28 @@ public final class CalendarCompiler {
             DateRange coverage = def.coverage();
             LocalDate from = coverage.from();
             int days = Math.toIntExact(coverage.to().toEpochDay() - from.toEpochDay() + 1);
-            long[] bits = new long[(days + 63) >>> 6];
-            int[] cumulative = new int[days + 1];
-            for (int i = 0; i < days; i++) {
-                boolean w = isWorkdayKnown(from.plusDays(i));
-                if (w) {
-                    bits[i >>> 6] |= 1L << i;
-                }
-                cumulative[i + 1] = cumulative[i] + (w ? 1 : 0);
-            }
-
-            int[] yearRuleFrom = new int[def.years().rules().size()];
-            int[] yearRuleStartMonth = new int[yearRuleFrom.length];
-            for (int i = 0; i < yearRuleFrom.length; i++) {
-                YearRule r = def.years().rules().get(i);
-                yearRuleFrom[i] = i == 0 ? Integer.MIN_VALUE : Objects.requireNonNull(r.from()).getValue();
-                yearRuleStartMonth[i] = r.startMonth();
-            }
+            WorkdayIndex workdays = WorkdayIndex.build(days, i -> isWorkdayKnown(from.plusDays(i)));
+            YearRules years = new YearRules(def.years().rules());
 
             List<Bound> bounds = new ArrayList<>();
             YearMonth monthBase = buildMonthBoundaries(bounds);
             if (monthBase == null) {
                 return null;
             }
-            validateYears(yearRuleFrom, yearRuleStartMonth);
+            validateYears(years);
             if (errorCount > 0) {
                 return null;
             }
-
-            int n = bounds.size();
-            @Nullable LocalDate[] closings = new LocalDate[n];
-            long[] keys = new long[n];
-            for (int k = 0; k < n; k++) {
+            @Nullable LocalDate[] closings = new LocalDate[bounds.size()];
+            for (int k = 0; k < closings.length; k++) {
                 Bound b = bounds.get(k);
                 closings[k] = b.isExact() ? b.lo() : null;
-                if (k == 0) {
-                    keys[k] = Long.MIN_VALUE;
-                } else if (k == n - 1) {
-                    keys[k] = Long.MAX_VALUE;
-                } else {
-                    keys[k] = b.lo().toEpochDay();
-                }
             }
+            MonthIndex months = new MonthIndex(monthBase, closings);
 
             LocalTime dayStart = def.businessDate().dayStart() == null ? LocalTime.MIDNIGHT : def.businessDate().dayStart();
             return new CompiledCalendar(def.id(), def.timezone(), def.businessDate().source(), dayStart,
-                    from, coverage.to(), bits, cumulative, monthBase, closings, keys,
-                    yearRuleFrom, yearRuleStartMonth);
+                    from, coverage.to(), workdays, months, years);
         }
 
         // ---- 書式以外の検証 ----
@@ -554,12 +529,12 @@ public final class CalendarCompiler {
 
         // ---- 業務年 ----
 
-        private void validateYears(int[] ruleFrom, int[] ruleStartMonth) {
+        private void validateYears(YearRules years) {
             int y0 = def.coverage().from().getYear() - 1;
             int y1 = def.coverage().to().getYear() + 1;
             for (int y = y0; y < y1; y++) {
-                YearMonth s0 = YearMonth.of(y, CompiledCalendar.startMonthOf(y, ruleFrom, ruleStartMonth));
-                YearMonth s1 = YearMonth.of(y + 1, CompiledCalendar.startMonthOf(y + 1, ruleFrom, ruleStartMonth));
+                YearMonth s0 = years.startOf(y);
+                YearMonth s1 = years.startOf(y + 1);
                 if (!s0.isBefore(s1)) {
                     error("years", "業務年の開始月が厳密に増加していません: " + y + " 年の " + s0 + "、" + (y + 1) + " 年の " + s1);
                     return;
