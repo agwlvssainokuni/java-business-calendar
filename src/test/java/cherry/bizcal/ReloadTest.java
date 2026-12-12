@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cherry.bizcal.definition.CalendarDefinitions;
 import cherry.bizcal.engine.DefaultBizcal;
+import cherry.bizcal.spi.BusinessDateStore;
 import cherry.bizcal.spi.CalendarSource;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -29,7 +30,9 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -101,7 +104,7 @@ class ReloadTest {
         AtomicBoolean stop = new AtomicBoolean();
         ExecutorService pool = Executors.newFixedThreadPool(8);
         try {
-            List<Future<?>> readers = new java.util.ArrayList<>();
+            List<Future<?>> readers = new ArrayList<>();
             for (int t = 0; t < 7; t++) {
                 readers.add(pool.submit(() -> {
                     while (!stop.get()) {
@@ -210,5 +213,40 @@ class ReloadTest {
         Thread.sleep(300);
         assertThat(notified).hasSize(count);
         assertThat(b.lastDayOfYearMonth(YearMonth.of(2024, 5))).isEqualTo("2024-05-20");
+    }
+
+    @Test
+    void 問い合わせの途中で差し替えが起きても最初のスナップショットで計算する() {
+        var f = new YamlFixture(dir).holidaySet("jp-national", YamlFixture.JP_NATIONAL)
+                .calendar("test", calendar("20").replace("source: clock", "source: managed"));
+        // 業務日付を返す直前に1回だけ hook を実行する保存先。日付を省略した問い合わせは
+        // 「スナップショットの取得 → 業務日付の取得 → 計算」の順に動くので、hook で読み直すと
+        // 同じスレッドのまま、問い合わせの途中で確実に差し替えが起きる。
+        AtomicReference<Runnable> hook = new AtomicReference<>(() -> { });
+        BusinessDateStore store = new BusinessDateStore() {
+            @Override
+            public Optional<LocalDate> getBusinessDate(String calendarId) {
+                hook.getAndSet(() -> { }).run();
+                return Optional.of(LocalDate.of(2024, 5, 10));
+            }
+
+            @Override
+            public void setBusinessDate(String calendarId, LocalDate date) {
+            }
+        };
+        var b = DefaultBizcal.builder().source(f.source()).defaultCalendar("test").businessDateStore(store).build();
+
+        List<ReloadResult> reloads = new ArrayList<>();
+        hook.set(() -> {
+            f.calendar("test", calendar("end").replace("source: clock", "source: managed"));
+            reloads.add(b.reload());
+        });
+
+        // 途中で月末締めに差し替わっても、最初に取得した20日締めのスナップショットで計算する
+        assertThat(b.lastDayOfYearMonth()).isEqualTo("2024-05-20");
+        // 読み直しは問い合わせに止められず、その場で反映されている
+        assertThat(reloads).extracting(ReloadResult::status).containsExactly(ReloadResult.Status.APPLIED);
+        // 次の問い合わせは新しいスナップショットで計算する
+        assertThat(b.lastDayOfYearMonth()).isEqualTo("2024-05-31");
     }
 }
