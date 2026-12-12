@@ -85,8 +85,14 @@ bizcal.close();    // 一定間隔の変更確認を止める
 ## 試験
 
 ```
-./gradlew test
+./gradlew test    # 試験とカバレッジのレポート（build/reports/jacoco/test/html/index.html）
+./gradlew check   # 上記に加えて、カバレッジの下限（行 85%・分岐 75%）を検証
 ```
+
+- カバレッジは JaCoCo で測定します。
+- `ArchitectureTest` が ArchUnit で、パッケージ間の依存関係（`internal` は公開 API の実装からだけ使う、
+  YAML の解析は `yaml` パッケージだけ、サブパッケージ間に循環がない、など）と、全パッケージが `@NullMarked` であること、
+  実行時例外が `BizcalException` を継承することを検査します。
 
 仕様書の例の確認に加え、`InvariantTest` が乱数で作った定義について、有効範囲内のすべての日付で
 不変条件（分割・往復一致・連続・年と月の整合・営業日の整合・補正）が成り立つこと、
