@@ -21,6 +21,14 @@ DefaultBizcal bizcal = DefaultBizcal.builder()
         .build();
 ```
 
+定義の中身は、業務年 1 年分の表で確かめられます（[ユーザーガイド 13.1](../docs/user-guide.md#131-定義を可視化して確かめる)）。
+
+```
+./gradlew visualize --args="--calendar jp-batch-20th --year 2025"
+```
+
+出力例：[jp-standard の 2025 年度](visualized/jp-standard-2025.md)、[jp-batch-20th の 2025 年度](visualized/jp-batch-20th-2025.md)
+
 ## カレンダー
 
 | id | 業務日付 | 休業日 | 業務年月 | 業務年 | 有効範囲 |

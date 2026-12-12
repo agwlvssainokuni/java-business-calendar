@@ -16,6 +16,7 @@
 定義ファイルの書き方、業務日付の決め方、問い合わせの意味、読み直し、拡張点、困ったときの対処は
 [ユーザーガイド](docs/user-guide.md) にまとめています。
 日本の祝日（2020〜2050 年）と典型的なカレンダーの定義例は [examples](examples/README.md) にあります。
+定義を業務年 1 年分の表に可視化するツールもあります（`./gradlew visualize --args="--calendar jp-standard --year 2025"`）。
 
 ```java
 import cherry.bizcal.engine.DefaultBizcal;

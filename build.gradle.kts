@@ -21,7 +21,6 @@ plugins {
     `java-library`
     jacoco
     alias(libs.plugins.errorprone)
-    alias(libs.plugins.pitest)
 }
 
 group = "cherry"
@@ -39,6 +38,17 @@ repositories {
     mavenCentral()
 }
 
+// 開発・運用の補助ツール（ライブラリの JAR には含めない）
+val tools: SourceSet = sourceSets.create("tools") {
+    compileClasspath += sourceSets.main.get().output
+    runtimeClasspath += sourceSets.main.get().output
+}
+configurations[tools.implementationConfigurationName].extendsFrom(configurations.implementation.get())
+configurations[tools.runtimeOnlyConfigurationName].extendsFrom(configurations.runtimeOnly.get())
+
+// ミューテーションテスト（PIT）の実行に使う
+val pitest: Configuration = configurations.create("pitest")
+
 dependencies {
     api(libs.jspecify)
     implementation(libs.snakeyaml.engine)
@@ -53,6 +63,11 @@ dependencies {
     testImplementation(libs.archunit)
     testRuntimeOnly(libs.junit.platform.launcher)
     testRuntimeOnly(libs.slf4j.simple)
+
+    "pitest"(libs.pitest.command.line)
+    "pitest"(libs.pitest.junit5.plugin)
+
+    "toolsRuntimeOnly"(libs.slf4j.simple)
 }
 
 tasks.withType<JavaCompile>().configureEach {
@@ -108,17 +123,35 @@ tasks.jacocoTestCoverageVerification {
 }
 
 // ミューテーションテスト（./gradlew pitest）。時間がかかるため check には含めない。
-pitest {
-    pitestVersion = libs.versions.pitest.core.get()
-    junit5PluginVersion = libs.versions.pitest.junit5.get()
-    targetClasses = listOf("cherry.bizcal.*")
-    // 構造の検査と、実行時間を測る試験は対象外（ミュータントでは計装で遅くなるため）
-    excludedTestClasses = listOf("cherry.bizcal.ArchitectureTest", "cherry.bizcal.PerformanceTest")
-    threads = Runtime.getRuntime().availableProcessors()
-    outputFormats = listOf("HTML", "XML")
-    timestampedReports = false
-    // 性質ベースの試験は件数を減らして実行時間を抑える
-    jvmArgs = listOf("-Dbizcal.invariant.cases=40")
+// PIT を直接実行する（Gradle プラグインは Gradle 11 で削除される API を使うため使わない）。
+tasks.register<JavaExec>("pitest") {
+    group = "verification"
+    description = "ミューテーションテストを実行する（build/reports/pitest）"
+    dependsOn(tasks.testClasses)
+    val main = sourceSets.main.get()
+    val test = sourceSets.test.get()
+    classpath = pitest + test.runtimeClasspath
+    mainClass = "org.pitest.mutationtest.commandline.MutationCoverageReport"
+    val reportDir = layout.buildDirectory.dir("reports/pitest")
+    outputs.dir(reportDir)
+    argumentProviders.add(CommandLineArgumentProvider {
+        listOf(
+            "--reportDir", reportDir.get().asFile.path,
+            "--targetClasses", "cherry.bizcal.*",
+            "--targetTests", "cherry.bizcal.*",
+            // 構造の検査と、実行時間を測る試験は対象外（ミュータントでは計装で遅くなるため）
+            "--excludedTestClasses", "cherry.bizcal.ArchitectureTest,cherry.bizcal.PerformanceTest",
+            "--mutableCodePaths", main.output.classesDirs.files.joinToString(","),
+            "--sourceDirs", main.java.srcDirs.joinToString(","),
+            "--threads", Runtime.getRuntime().availableProcessors().toString(),
+            "--outputFormats", "HTML,XML",
+            "--timestampedReports", "false",
+            // 試験の JVM が出すログ（読み直しの失敗を確かめる試験の想定内のエラーなど）は表示しない
+            "--verbosity", "QUIET_WITH_PROGRESS",
+            // 性質ベースの試験は件数を減らして実行時間を抑える
+            "--jvmArgs", "-Dbizcal.invariant.cases=40",
+        )
+    })
 }
 
 tasks.check {
@@ -128,4 +161,13 @@ tasks.check {
 tasks.compileTestJava {
     // 試験メソッド名に日本語を使うため
     options.errorprone.disable("UnicodeInCode")
+}
+
+// カレンダー定義の可視化（例: ./gradlew visualize --args="--calendar jp-standard --year 2025"）
+tasks.register<JavaExec>("visualize") {
+    group = "application"
+    description = "カレンダー定義を Markdown に可視化する。--args で --dir・--calendar・--year・--out を指定する"
+    classpath = tools.runtimeClasspath
+    mainClass = "cherry.bizcal.tools.CalendarVisualizer"
+    workingDir = rootDir
 }
