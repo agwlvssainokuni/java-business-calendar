@@ -42,10 +42,10 @@ memo = [
  "このテストの追加で、`ClosingDay` が月末を「日 = 0」で表していたため、供給元が誤って 0 を渡すと黙って月末締めになる不具合が見つかった。月末を `endOfMonth` で表すよう変更し、0 は範囲外の日としてエラーにした（C02）。",
  "C07 は 0 と 13 の 2 ケース、C06 は 1 と 31 の 2 ケースを、同じ境界の確認として 1 列にまとめた。C02 と C04 は同じ入力（day = 0）だが、C02 は「月末とみなさない」、C04 は「出所が供給元の値」の確認。",
  "C11 は約 1000 年分の計算済み構造を作るため、他のテストより時間がかかる（1 秒程度）。",
- "未網羅：営業曜日に null を含む場合（`WorkdaysDefinition` が `List.copyOf` で null を拒否するため、定義を作る時点で NullPointerException になり検証まで届かない）。",
+ "対象外：営業曜日に null を含む場合（`WorkdaysDefinition` が `List.copyOf` で null を拒否するため、定義を作る時点で NullPointerException になり検証まで届かない。検証側の null の検査は到達しないため削除した）。",
 ]
 spec = [
- "対象: `CalendarCompiler` の意味の検証のうち、YAML の書式の検証では弾かれて届かない値の検証。",
+ "対象: `CalendarValidator`（`CalendarCompiler` から呼ばれる）の意味の検証のうち、YAML の書式の検証では弾かれて届かない値の検証。",
  "定義は `cherry.bizcal.definition` のレコードを直接組み立て、ラムダの `CalendarSource` で渡す。出所（origin）は `db:calendar/test`。",
 ]
 write("RecordSourceValidationTest.md", emit("レコードによる定義の検証（RecordSourceValidationTest）", "cherry.bizcal.RecordSourceValidationTest", spec, rows, cols, memo))

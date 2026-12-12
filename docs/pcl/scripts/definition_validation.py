@@ -149,7 +149,7 @@ memo = [
  "IN-1.5（引用符なしの 05:00）は YAML 1.1 では 60 進数として数値になり得る値。FailsafeSchema によって文字列として読むことを確認している。日付（2024-01-01）が暗黙の日付型にならないことは全列で間接的に確認されている。",
 ]
 spec = [
- "対象: 定義の読み込み時の検証。書式は `YamlDefinitionParser` / `YamlCalendarSource`、意味（参照・重複・単調性・実在）は `CalendarCompiler`、標準カレンダーの存在は `DefaultBizcal` が担当する。",
+ "対象: 定義の読み込み時の検証。書式は `YamlDefinitionParser` / `YamlCalendarSource`、意味（値の範囲・参照・重複）は `CalendarValidator`、単調性と実在は `MonthBoundaryBuilder`、標準カレンダーの存在は `DefaultBizcal` が担当する。",
  "基準の定義 `VALID`: 有効範囲 2024-01-01〜2025-12-31、clock、月〜金営業、jp-national、20日締め、4月開始。各テストはこの一部を書き換える。",
  "エラーは `CalendarDefinitionException.getErrors()` の `DefinitionError(origin, item, message)` で確認する。",
 ]
