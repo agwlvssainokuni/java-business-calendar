@@ -48,6 +48,7 @@ import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -191,10 +192,6 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
         return c;
     }
 
-    private CompiledCalendar defaultCalendar() {
-        return calendar(defaultCalendar);
-    }
-
     private static <T> T requireArg(@Nullable T value, String name) {
         if (value == null) {
             throw new IllegalArgumentException(name + " が null です");
@@ -202,11 +199,10 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
         return value;
     }
 
-    private static int requirePositive(int n) {
+    private static void requirePositive(int n) {
         if (n < 1) {
             throw new IllegalArgumentException("営業日数は 1 以上で指定してください: " + n);
         }
-        return n;
     }
 
     private LocalDate today(CompiledCalendar c) {
@@ -274,11 +270,39 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
         return date.get();
     }
 
-    // ---- 業務日付・業務日時 ----
+    // ---- 問い合わせ ----
+    //
+    // 名前なし版は、標準カレンダーの名前で名前あり版に委ねる。
+    // 名前あり版は、スナップショットからカレンダーを1回だけ取得して計算する。
+    // 日付を省略した版は onToday で、同じカレンダーから業務日付を1回だけ取得して計算する。
+
+    /** カレンダーを1回だけ取得し、その業務日付で計算する。 */
+    private <R> R onToday(String name, BiFunction<CompiledCalendar, LocalDate, R> query) {
+        CompiledCalendar c = calendar(name);
+        return query.apply(c, today(c));
+    }
+
+    private static LocalDate firstDayOfYearMonth(CompiledCalendar c, LocalDate date) {
+        return c.firstDayOfYearMonth(c.yearMonth(date));
+    }
+
+    private static LocalDate lastDayOfYearMonth(CompiledCalendar c, LocalDate date) {
+        return c.lastDayOfYearMonth(c.yearMonth(date));
+    }
+
+    private static LocalDate firstDayOfYear(CompiledCalendar c, LocalDate date) {
+        return c.firstDayOfYear(c.year(date));
+    }
+
+    private static LocalDate lastDayOfYear(CompiledCalendar c, LocalDate date) {
+        return c.lastDayOfYear(c.year(date));
+    }
+
+    // 業務日付・業務日時
 
     @Override
     public LocalDate today() {
-        return today(defaultCalendar());
+        return today(defaultCalendar);
     }
 
     @Override
@@ -288,7 +312,7 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
 
     @Override
     public LocalDateTime now() {
-        return now(defaultCalendar());
+        return now(defaultCalendar);
     }
 
     @Override
@@ -296,23 +320,21 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
         return now(calendar(name));
     }
 
-    // ---- 業務年月 ----
+    // 業務年月
 
     @Override
     public YearMonth yearMonth() {
-        CompiledCalendar c = defaultCalendar();
-        return c.yearMonth(today(c));
+        return yearMonth(defaultCalendar);
     }
 
     @Override
     public YearMonth yearMonth(LocalDate date) {
-        return defaultCalendar().yearMonth(requireArg(date, "date"));
+        return yearMonth(defaultCalendar, date);
     }
 
     @Override
     public YearMonth yearMonth(String name) {
-        CompiledCalendar c = calendar(name);
-        return c.yearMonth(today(c));
+        return onToday(name, CompiledCalendar::yearMonth);
     }
 
     @Override
@@ -323,33 +345,28 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
 
     @Override
     public LocalDate firstDayOfYearMonth() {
-        CompiledCalendar c = defaultCalendar();
-        return c.firstDayOfYearMonth(c.yearMonth(today(c)));
+        return firstDayOfYearMonth(defaultCalendar);
     }
 
     @Override
     public LocalDate firstDayOfYearMonth(LocalDate date) {
-        requireArg(date, "date");
-        CompiledCalendar c = defaultCalendar();
-        return c.firstDayOfYearMonth(c.yearMonth(date));
+        return firstDayOfYearMonth(defaultCalendar, date);
     }
 
     @Override
     public LocalDate firstDayOfYearMonth(YearMonth yearMonth) {
-        return defaultCalendar().firstDayOfYearMonth(requireArg(yearMonth, "yearMonth"));
+        return firstDayOfYearMonth(defaultCalendar, yearMonth);
     }
 
     @Override
     public LocalDate firstDayOfYearMonth(String name) {
-        CompiledCalendar c = calendar(name);
-        return c.firstDayOfYearMonth(c.yearMonth(today(c)));
+        return onToday(name, DefaultBizcal::firstDayOfYearMonth);
     }
 
     @Override
     public LocalDate firstDayOfYearMonth(String name, LocalDate date) {
         requireArg(date, "date");
-        CompiledCalendar c = calendar(name);
-        return c.firstDayOfYearMonth(c.yearMonth(date));
+        return firstDayOfYearMonth(calendar(name), date);
     }
 
     @Override
@@ -360,33 +377,28 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
 
     @Override
     public LocalDate lastDayOfYearMonth() {
-        CompiledCalendar c = defaultCalendar();
-        return c.lastDayOfYearMonth(c.yearMonth(today(c)));
+        return lastDayOfYearMonth(defaultCalendar);
     }
 
     @Override
     public LocalDate lastDayOfYearMonth(LocalDate date) {
-        requireArg(date, "date");
-        CompiledCalendar c = defaultCalendar();
-        return c.lastDayOfYearMonth(c.yearMonth(date));
+        return lastDayOfYearMonth(defaultCalendar, date);
     }
 
     @Override
     public LocalDate lastDayOfYearMonth(YearMonth yearMonth) {
-        return defaultCalendar().lastDayOfYearMonth(requireArg(yearMonth, "yearMonth"));
+        return lastDayOfYearMonth(defaultCalendar, yearMonth);
     }
 
     @Override
     public LocalDate lastDayOfYearMonth(String name) {
-        CompiledCalendar c = calendar(name);
-        return c.lastDayOfYearMonth(c.yearMonth(today(c)));
+        return onToday(name, DefaultBizcal::lastDayOfYearMonth);
     }
 
     @Override
     public LocalDate lastDayOfYearMonth(String name, LocalDate date) {
         requireArg(date, "date");
-        CompiledCalendar c = calendar(name);
-        return c.lastDayOfYearMonth(c.yearMonth(date));
+        return lastDayOfYearMonth(calendar(name), date);
     }
 
     @Override
@@ -395,23 +407,21 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
         return calendar(name).lastDayOfYearMonth(yearMonth);
     }
 
-    // ---- 業務年 ----
+    // 業務年
 
     @Override
     public Year year() {
-        CompiledCalendar c = defaultCalendar();
-        return c.year(today(c));
+        return year(defaultCalendar);
     }
 
     @Override
     public Year year(LocalDate date) {
-        return defaultCalendar().year(requireArg(date, "date"));
+        return year(defaultCalendar, date);
     }
 
     @Override
     public Year year(String name) {
-        CompiledCalendar c = calendar(name);
-        return c.year(today(c));
+        return onToday(name, CompiledCalendar::year);
     }
 
     @Override
@@ -422,33 +432,28 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
 
     @Override
     public LocalDate firstDayOfYear() {
-        CompiledCalendar c = defaultCalendar();
-        return c.firstDayOfYear(c.year(today(c)));
+        return firstDayOfYear(defaultCalendar);
     }
 
     @Override
     public LocalDate firstDayOfYear(LocalDate date) {
-        requireArg(date, "date");
-        CompiledCalendar c = defaultCalendar();
-        return c.firstDayOfYear(c.year(date));
+        return firstDayOfYear(defaultCalendar, date);
     }
 
     @Override
     public LocalDate firstDayOfYear(Year year) {
-        return defaultCalendar().firstDayOfYear(requireArg(year, "year"));
+        return firstDayOfYear(defaultCalendar, year);
     }
 
     @Override
     public LocalDate firstDayOfYear(String name) {
-        CompiledCalendar c = calendar(name);
-        return c.firstDayOfYear(c.year(today(c)));
+        return onToday(name, DefaultBizcal::firstDayOfYear);
     }
 
     @Override
     public LocalDate firstDayOfYear(String name, LocalDate date) {
         requireArg(date, "date");
-        CompiledCalendar c = calendar(name);
-        return c.firstDayOfYear(c.year(date));
+        return firstDayOfYear(calendar(name), date);
     }
 
     @Override
@@ -459,33 +464,28 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
 
     @Override
     public LocalDate lastDayOfYear() {
-        CompiledCalendar c = defaultCalendar();
-        return c.lastDayOfYear(c.year(today(c)));
+        return lastDayOfYear(defaultCalendar);
     }
 
     @Override
     public LocalDate lastDayOfYear(LocalDate date) {
-        requireArg(date, "date");
-        CompiledCalendar c = defaultCalendar();
-        return c.lastDayOfYear(c.year(date));
+        return lastDayOfYear(defaultCalendar, date);
     }
 
     @Override
     public LocalDate lastDayOfYear(Year year) {
-        return defaultCalendar().lastDayOfYear(requireArg(year, "year"));
+        return lastDayOfYear(defaultCalendar, year);
     }
 
     @Override
     public LocalDate lastDayOfYear(String name) {
-        CompiledCalendar c = calendar(name);
-        return c.lastDayOfYear(c.year(today(c)));
+        return onToday(name, DefaultBizcal::lastDayOfYear);
     }
 
     @Override
     public LocalDate lastDayOfYear(String name, LocalDate date) {
         requireArg(date, "date");
-        CompiledCalendar c = calendar(name);
-        return c.lastDayOfYear(c.year(date));
+        return lastDayOfYear(calendar(name), date);
     }
 
     @Override
@@ -494,23 +494,21 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
         return calendar(name).lastDayOfYear(year);
     }
 
-    // ---- 営業日 ----
+    // 営業日
 
     @Override
     public boolean isWorkday() {
-        CompiledCalendar c = defaultCalendar();
-        return c.isWorkday(today(c));
+        return isWorkday(defaultCalendar);
     }
 
     @Override
     public boolean isWorkday(LocalDate date) {
-        return defaultCalendar().isWorkday(requireArg(date, "date"));
+        return isWorkday(defaultCalendar, date);
     }
 
     @Override
     public boolean isWorkday(String name) {
-        CompiledCalendar c = calendar(name);
-        return c.isWorkday(today(c));
+        return onToday(name, CompiledCalendar::isWorkday);
     }
 
     @Override
@@ -521,23 +519,18 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
 
     @Override
     public LocalDate adjust(AdjustMethod method) {
-        requireArg(method, "method");
-        CompiledCalendar c = defaultCalendar();
-        return c.adjust(today(c), method);
+        return adjust(defaultCalendar, method);
     }
 
     @Override
     public LocalDate adjust(LocalDate date, AdjustMethod method) {
-        requireArg(date, "date");
-        requireArg(method, "method");
-        return defaultCalendar().adjust(date, method);
+        return adjust(defaultCalendar, date, method);
     }
 
     @Override
     public LocalDate adjust(String name, AdjustMethod method) {
         requireArg(method, "method");
-        CompiledCalendar c = calendar(name);
-        return c.adjust(today(c), method);
+        return onToday(name, (c, today) -> c.adjust(today, method));
     }
 
     @Override
@@ -549,23 +542,18 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
 
     @Override
     public int getNumberOfWorkday(LocalDate to) {
-        requireArg(to, "to");
-        CompiledCalendar c = defaultCalendar();
-        return c.count(today(c), to);
+        return getNumberOfWorkday(defaultCalendar, to);
     }
 
     @Override
     public int getNumberOfWorkday(LocalDate from, LocalDate to) {
-        requireArg(from, "from");
-        requireArg(to, "to");
-        return defaultCalendar().count(from, to);
+        return getNumberOfWorkday(defaultCalendar, from, to);
     }
 
     @Override
     public int getNumberOfWorkday(String name, LocalDate to) {
         requireArg(to, "to");
-        CompiledCalendar c = calendar(name);
-        return c.count(today(c), to);
+        return onToday(name, (c, today) -> c.count(today, to));
     }
 
     @Override
@@ -577,23 +565,18 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
 
     @Override
     public LocalDate getNextWorkday(int n) {
-        requirePositive(n);
-        CompiledCalendar c = defaultCalendar();
-        return c.next(today(c), n);
+        return getNextWorkday(defaultCalendar, n);
     }
 
     @Override
     public LocalDate getNextWorkday(LocalDate from, int n) {
-        requireArg(from, "from");
-        requirePositive(n);
-        return defaultCalendar().next(from, n);
+        return getNextWorkday(defaultCalendar, from, n);
     }
 
     @Override
     public LocalDate getNextWorkday(String name, int n) {
         requirePositive(n);
-        CompiledCalendar c = calendar(name);
-        return c.next(today(c), n);
+        return onToday(name, (c, today) -> c.next(today, n));
     }
 
     @Override
@@ -605,23 +588,18 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
 
     @Override
     public LocalDate getPreviousWorkday(int n) {
-        requirePositive(n);
-        CompiledCalendar c = defaultCalendar();
-        return c.previous(today(c), n);
+        return getPreviousWorkday(defaultCalendar, n);
     }
 
     @Override
     public LocalDate getPreviousWorkday(LocalDate from, int n) {
-        requireArg(from, "from");
-        requirePositive(n);
-        return defaultCalendar().previous(from, n);
+        return getPreviousWorkday(defaultCalendar, from, n);
     }
 
     @Override
     public LocalDate getPreviousWorkday(String name, int n) {
         requirePositive(n);
-        CompiledCalendar c = calendar(name);
-        return c.previous(today(c), n);
+        return onToday(name, (c, today) -> c.previous(today, n));
     }
 
     @Override
