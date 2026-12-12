@@ -52,6 +52,7 @@ import org.jspecify.annotations.Nullable;
 import org.snakeyaml.engine.v2.api.Load;
 import org.snakeyaml.engine.v2.api.LoadSettings;
 import org.snakeyaml.engine.v2.exceptions.YamlEngineException;
+import org.snakeyaml.engine.v2.nodes.Tag;
 import org.snakeyaml.engine.v2.schema.FailsafeSchema;
 
 /**
@@ -89,7 +90,7 @@ public final class YamlDefinitionParser {
      * @return 定義
      * @throws CalendarDefinitionException 書式のエラーがある場合
      */
-    public static CalendarDefinition parseCalendar(String origin, String expectedId, String yaml) {
+    public static CalendarDefinition parseCalendar(String origin, @Nullable String expectedId, String yaml) {
         List<DefinitionError> errors = new ArrayList<>();
         CalendarDefinition def = parseCalendar(origin, expectedId, yaml, errors);
         if (!errors.isEmpty()) {
@@ -107,7 +108,7 @@ public final class YamlDefinitionParser {
      * @return 定義
      * @throws CalendarDefinitionException 書式のエラーがある場合
      */
-    public static HolidaySetDefinition parseHolidaySet(String origin, String expectedId, String yaml) {
+    public static HolidaySetDefinition parseHolidaySet(String origin, @Nullable String expectedId, String yaml) {
         List<DefinitionError> errors = new ArrayList<>();
         HolidaySetDefinition def = parseHolidaySet(origin, expectedId, yaml, errors);
         if (!errors.isEmpty()) {
@@ -117,7 +118,7 @@ public final class YamlDefinitionParser {
     }
 
     /** エラーを errors に追加し、エラーがあれば null を返す。 */
-    static @Nullable CalendarDefinition parseCalendar(String origin, String expectedId, String yaml,
+    static @Nullable CalendarDefinition parseCalendar(String origin, @Nullable String expectedId, String yaml,
             List<DefinitionError> errors) {
         YamlDefinitionParser p = new YamlDefinitionParser(origin, errors);
         int before = errors.size();
@@ -126,7 +127,7 @@ public final class YamlDefinitionParser {
     }
 
     /** エラーを errors に追加し、エラーがあれば null を返す。 */
-    static @Nullable HolidaySetDefinition parseHolidaySet(String origin, String expectedId, String yaml,
+    static @Nullable HolidaySetDefinition parseHolidaySet(String origin, @Nullable String expectedId, String yaml,
             List<DefinitionError> errors) {
         YamlDefinitionParser p = new YamlDefinitionParser(origin, errors);
         int before = errors.size();
@@ -140,6 +141,9 @@ public final class YamlDefinitionParser {
         LoadSettings settings = LoadSettings.builder()
                 .setLabel(origin)
                 .setSchema(new FailsafeSchema())
+                // FailsafeSchema には null の構築方法がないため、空の値（"key:"）や空の文書を null として読む。
+                // 空の値は、項目ごとに「値がありません」として報告する。
+                .setTagConstructors(Map.of(Tag.NULL, node -> null))
                 .setAllowDuplicateKeys(false)
                 .setMaxAliasesForCollections(10)
                 .build();
@@ -152,10 +156,14 @@ public final class YamlDefinitionParser {
         } catch (YamlEngineException e) {
             error("", "YAML として解析できません: " + e.getMessage());
             return null;
+        } catch (RuntimeException e) {
+            // ライブラリの想定外の例外も、定義エラーとして報告する
+            error("", "YAML として解析できません: " + e);
+            return null;
         }
     }
 
-    private @Nullable CalendarDefinition calendar(@Nullable Object doc, String expectedId) {
+    private @Nullable CalendarDefinition calendar(@Nullable Object doc, @Nullable String expectedId) {
         if (doc == null) {
             return null;
         }
@@ -178,7 +186,7 @@ public final class YamlDefinitionParser {
         return new CalendarDefinition(origin, id, timezone, coverage, businessDate, workdays, months, years);
     }
 
-    private @Nullable HolidaySetDefinition holidaySet(@Nullable Object doc, String expectedId) {
+    private @Nullable HolidaySetDefinition holidaySet(@Nullable Object doc, @Nullable String expectedId) {
         if (doc == null) {
             return null;
         }
@@ -210,7 +218,7 @@ public final class YamlDefinitionParser {
 
     // ---- カレンダーの各項目 ----
 
-    private @Nullable String id(@Nullable Object v, String expectedId) {
+    private @Nullable String id(@Nullable Object v, @Nullable String expectedId) {
         String id = scalar(v, "id");
         if (id == null) {
             return null;

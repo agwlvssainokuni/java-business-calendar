@@ -65,6 +65,7 @@
 | OU | OU-4 | **[異常]** |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   |
 | OU | OU-4.1 | └ BusinessDateUnavailableException |   |   |   |   |   |   |   |   |   |   |   | ◯ | ◯ |   |   |   |   |   |   |   |   |   |
 | OU | OU-4.2 | └ 原因の例外（IllegalStateException）を保持する |   |   |   |   |   |   |   |   |   |   |   |   | ◯ |   |   |   |   |   |   |   |   |   |
+| OU | OU-4.6 | └ getCalendarName() がカレンダー名 |   |   |   |   |   |   |   |   |   |   |   | ◯ |   |   |   |   |   |   |   |   |   |   |
 | OU | OU-4.3 | └ CalendarDefinitionException（メッセージに BusinessDateStore を含む） |   |   |   |   |   |   |   |   |   |   |   |   |   | ◯ |   |   |   |   |   |   |   |   |
 | OU | OU-4.4 | └ OutOfCoverageException |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ◯ |   |   |   |   | ◯ |   |
 | OU | OU-4.5 | └ 例外のメッセージにカレンダー名と有効範囲を含む |   |   |   |   |   |   |   |   |   |   |   |   |   |   |   | ◯ |   |   |   |   |   |   |

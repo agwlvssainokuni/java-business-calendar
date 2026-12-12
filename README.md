@@ -102,10 +102,15 @@ bizcal.close();    // 一定間隔の変更確認を止める
 
 ```
 ./gradlew test    # 試験とカバレッジのレポート（build/reports/jacoco/test/html/index.html）
-./gradlew check   # 上記に加えて、カバレッジの下限（行 85%・分岐 75%）を検証
+./gradlew check   # 上記に加えて、カバレッジの下限（行 95%・分岐 90%）を検証
+./gradlew pitest  # ミューテーションテスト（build/reports/pitest/index.html）。数分かかるため check には含めない
 ```
 
 - カバレッジは JaCoCo で測定します。
+- ミューテーションテストは PIT で行います。実装をわざと少し変えた版（ミュータント）に対してテストが失敗するかを調べ、
+  テストの強さを測ります。実行時間を抑えるため、`InvariantTest` の乱数の定義は 40 件に減らします
+  （system property `bizcal.invariant.cases`）。
+- `OverloadTest` が、56 個の問い合わせメソッドすべてについて、名前の振り分けと業務日付の使い方を確かめます。
 - `ArchitectureTest` が ArchUnit で、パッケージ間の依存関係（`internal` は `engine` からだけ使う、
   YAML の解析は `yaml` パッケージだけ、パッケージ間に循環がない、など）と、全パッケージが `@NullMarked` であること、
   実行時例外が `BizcalException` を継承することを検査します。

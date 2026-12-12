@@ -349,4 +349,80 @@ class DefinitionValidationTest {
             assertThat(e.message()).contains("営業日が").contains("見つかりません");
         });
     }
+
+    @Test
+    void 値の範囲の端は受け付ける() {
+        var b = DefaultBizcal.builder().source(fixture(VALID
+                .replace("{day: 20}", "{day: 1}")
+                .replace("rules: [{startMonth: 4}]", "rules: [{startMonth: 12}]")).source())
+                .defaultCalendar("test").build();
+        assertThat(b.lastDayOfYearMonth(java.time.YearMonth.of(2024, 5))).isEqualTo("2024-05-01");
+        assertThat(b.firstDayOfYear(java.time.Year.of(2024))).isEqualTo("2024-11-02");
+    }
+
+    @Test
+    void 営業曜日の重複() {
+        var errors = errors(fixture(VALID.replace("[MON, TUE, WED, THU, FRI]", "[MON, TUE, MON]")));
+        assertThat(errors).extracting(DefinitionError::item).containsExactly("workdays.weekdays[2]");
+    }
+
+    @Test
+    void 業務年の規則のfrom() {
+        var errors = errors(fixture(VALID.replace("rules: [{startMonth: 4}]", """
+                rules:
+                    - {from: 2023, startMonth: 4}
+                    - {startMonth: 1}
+                    - {from: 2025, startMonth: 1}
+                    - {from: 2025, startMonth: 4}""")));
+        assertThat(errors).extracting(DefinitionError::item).containsExactlyInAnyOrder(
+                "years.rules[0].from", "years.rules[1].from", "years.rules[3].from");
+    }
+
+    @Test
+    void 締め日が有効範囲の初日より前に戻る() {
+        // 2024-01・2024-02 の締め日は範囲内にあるのに、2024-03 の締め日が範囲の前に戻る
+        var errors = errors(fixture(VALID.replace("rules: [{closing: {day: 20}}]", """
+                rules: [{closing: {day: 20}}]
+                  exceptions:
+                    - {month: 2024-03, closing: 2023-12-01}""")));
+        assertThat(errors).singleElement().satisfies(e -> {
+            assertThat(e.item()).isEqualTo("months");
+            assertThat(e.message()).contains("厳密に増加").contains("2024-02").contains("2024-03");
+        });
+    }
+
+    @Test
+    void 有効範囲の前の営業日に依存して締め日が確定しない() {
+        // 休日セットの有効範囲がカレンダーと同じ 2024-01-01 から。2023-12 の締め日は 12/31 から翌営業日へ補正するが、
+        // 12/31 が営業日かは分からず、1/1 は休日なので、締め日の候補 12/31〜1/2 が範囲内にかかる
+        var f = new YamlFixture(dir)
+                .holidaySet("short", """
+                        id: short
+                        coverage: {from: 2024-01-01, to: 2025-12-31}
+                        dates: [{date: 2024-01-01}]
+                        """)
+                .calendar("test", VALID.replace("[jp-national]", "[short]")
+                        .replace("{day: 20}", "{day: end, adjust: following}"));
+        assertThat(errors(f)).singleElement().satisfies(e -> {
+            assertThat(e.item()).isEqualTo("months");
+            assertThat(e.message()).contains("2023-12").contains("2023-12-31〜2024-01-02");
+        });
+    }
+
+    @Test
+    void エラーのメッセージの書式() {
+        var f = fixture(VALID.replace("to: 2025-12-31", "to: 2031-12-31")).calendar("bad", "id: [bad\n");
+        CalendarDefinitionException e = catchThrowableOfType(CalendarDefinitionException.class,
+                () -> DefaultBizcal.builder().source(f.source()).defaultCalendar("test").build());
+        // 書式エラーがあるので意味の検証には進まない。項目のないエラーは「出所: メッセージ」
+        assertThat(e.getMessage()).contains("(1件)").contains("\n  - calendars/bad.yml: YAML として解析できません");
+
+        var f2 = new YamlFixture(dir.resolve("second")).holidaySet("jp-national", YamlFixture.JP_NATIONAL)
+                .calendar("test", VALID.replace("to: 2025-12-31", "to: 2031-12-31"));
+        CalendarDefinitionException e2 = catchThrowableOfType(CalendarDefinitionException.class,
+                () -> DefaultBizcal.builder().source(f2.source()).defaultCalendar("test").build());
+        // 項目のあるエラーは「出所: 項目: メッセージ」。有効範囲は「from〜to」で示す
+        assertThat(e2.getMessage()).contains("calendars/test.yml: workdays.holidaySets[0]: 休日セット jp-national の有効範囲 "
+                + "2020-01-01〜2030-12-31 がカレンダーの有効範囲 2024-01-01〜2031-12-31 を覆っていません");
+    }
 }

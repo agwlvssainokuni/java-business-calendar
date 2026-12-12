@@ -346,7 +346,7 @@ public final class CalendarCompiler {
                     prev = r.from();
                 }
                 ClosingRule c = r.closing();
-                int day = c.day().value();
+                int day = c.day().day();
                 if (!c.day().isEndOfMonth() && (day < 1 || day > 31)) {
                     error(item + ".closing.day", "day は 1〜31 または end で指定してください: " + day);
                 }
@@ -430,7 +430,7 @@ public final class CalendarCompiler {
             ClosingRule rule = monthRule(m).closing();
             LocalDate raw = rule.day().isEndOfMonth()
                     ? m.atEndOfMonth()
-                    : m.atDay(Math.min(rule.day().value(), m.lengthOfMonth()));
+                    : m.atDay(Math.min(rule.day().day(), m.lengthOfMonth()));
             return switch (rule.adjust()) {
                 case NONE -> Bound.exact(raw);
                 case PRECEDING -> walk(m, raw, -1);
@@ -483,17 +483,23 @@ public final class CalendarCompiler {
             LocalDate from = def.coverage().from();
             LocalDate to = def.coverage().to();
             try {
-                // 締め日が有効範囲の初日より前に確定する業務年月を探す。
+                // 締め日が有効範囲の初日より前になりうる業務年月まで遡る。締め日の候補が初日にかかる場合は、
+                // 初日がどの業務年月に属するか確定しないので、下のループで「確定できません」と報告する。
                 YearMonth m = YearMonth.from(from).minusMonths(1);
                 Bound b = closing(m);
                 int guard = 0;
-                while (!b.hi().isBefore(from)) {
+                while (!b.lo().isBefore(from)) {
                     if (++guard > MONTH_SEARCH_LIMIT) {
                         error("months", "有効範囲の初日 " + from + " より前に締め日がある業務年月が見つかりません");
                         return null;
                     }
                     m = m.minusMonths(1);
                     b = closing(m);
+                }
+                if (!b.hi().isBefore(from)) {
+                    error("months", "業務年月 " + m + " の締め日が、有効範囲外の営業日に依存するため確定できません（候補: "
+                            + b + "）。有効範囲を調整するか、months.exceptions で締め日を指定してください");
+                    return null;
                 }
                 YearMonth base = m;
                 bounds.add(b);

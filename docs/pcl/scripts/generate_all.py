@@ -10,6 +10,9 @@ SCRIPTS = [
     "reload.py",
     "invariant.py",
     "architecture.py",
+    "overload.py",
+    "yaml_parser.py",
+    "record_source.py",
 ]
 
 here = Path(__file__).resolve().parent

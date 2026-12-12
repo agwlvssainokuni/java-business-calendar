@@ -123,7 +123,8 @@ class BusinessDateTest {
         var f = fixture("source: managed");
         var b = DefaultBizcal.builder().source(f.source()).defaultCalendar("test")
                 .businessDateStore(new InMemoryBusinessDateStore()).build();
-        assertThatThrownBy(b::today).isInstanceOf(BusinessDateUnavailableException.class);
+        assertThatThrownBy(b::today).isInstanceOfSatisfying(BusinessDateUnavailableException.class,
+                e -> assertThat(e.getCalendarName()).isEqualTo("test"));
 
         BusinessDateStore broken = new BusinessDateStore() {
             @Override

@@ -19,28 +19,29 @@ package cherry.bizcal.definition;
 /**
  * 締め日の規則における「日」。1〜31 または月末。
  *
- * @param value 日（1〜31）。月末なら {@link #END_OF_MONTH}
+ * <p>月末は {@code endOfMonth} で表し、日の値に特別な意味を持たせない。そのため、供給元が誤って
+ * 0 などを渡しても月末とはみなされず、検証でエラーになる。</p>
+ *
+ * @param day        日（1〜31）。月末なら使わない（0）
+ * @param endOfMonth 月末なら {@code true}
  */
-public record ClosingDay(int value) {
-
-    /** 月末を表す値。 */
-    public static final int END_OF_MONTH = 0;
+public record ClosingDay(int day, boolean endOfMonth) {
 
     /** 月末。 */
-    public static final ClosingDay END = new ClosingDay(END_OF_MONTH);
+    public static final ClosingDay END = new ClosingDay(0, true);
 
     /** 日を指定して作る。 */
     public static ClosingDay of(int day) {
-        return new ClosingDay(day);
+        return new ClosingDay(day, false);
     }
 
     /** 月末なら {@code true}。 */
     public boolean isEndOfMonth() {
-        return value == END_OF_MONTH;
+        return endOfMonth;
     }
 
     @Override
     public String toString() {
-        return isEndOfMonth() ? "end" : Integer.toString(value);
+        return endOfMonth ? "end" : Integer.toString(day);
     }
 }

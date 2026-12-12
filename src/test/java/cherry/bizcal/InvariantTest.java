@@ -66,7 +66,8 @@ import org.junit.jupiter.api.TestFactory;
  */
 class InvariantTest {
 
-    private static final int CASES = 300;
+    /** 乱数で作る定義の件数。ミューテーションテストでは system property で減らす。 */
+    private static final int CASES = Integer.getInteger("bizcal.invariant.cases", 300);
     private static final AtomicInteger accepted = new AtomicInteger();
 
     @AfterAll
@@ -189,7 +190,7 @@ class InvariantTest {
                 }
             }
             ClosingDay day = rule.closing().day();
-            LocalDate d = day.isEndOfMonth() ? m.atEndOfMonth() : m.atDay(Math.min(day.value(), m.lengthOfMonth()));
+            LocalDate d = day.isEndOfMonth() ? m.atEndOfMonth() : m.atDay(Math.min(day.day(), m.lengthOfMonth()));
             int step = switch (rule.closing().adjust()) {
                 case NONE -> 0;
                 case FOLLOWING -> 1;

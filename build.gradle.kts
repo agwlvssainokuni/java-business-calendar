@@ -21,6 +21,7 @@ plugins {
     `java-library`
     jacoco
     alias(libs.plugins.errorprone)
+    alias(libs.plugins.pitest)
 }
 
 group = "cherry"
@@ -92,18 +93,31 @@ tasks.jacocoTestReport {
 tasks.jacocoTestCoverageVerification {
     dependsOn(tasks.test)
     violationRules {
-        // 現状（行 87%・分岐 79%）を下回らないための下限
+        // 現状（行 96%・分岐 91%）を下回らないための下限
         rule {
             limit {
                 counter = "LINE"
-                minimum = "0.85".toBigDecimal()
+                minimum = "0.95".toBigDecimal()
             }
             limit {
                 counter = "BRANCH"
-                minimum = "0.75".toBigDecimal()
+                minimum = "0.90".toBigDecimal()
             }
         }
     }
+}
+
+// ミューテーションテスト（./gradlew pitest）。時間がかかるため check には含めない。
+pitest {
+    pitestVersion = libs.versions.pitest.core.get()
+    junit5PluginVersion = libs.versions.pitest.junit5.get()
+    targetClasses = listOf("cherry.bizcal.*")
+    excludedTestClasses = listOf("cherry.bizcal.ArchitectureTest")
+    threads = Runtime.getRuntime().availableProcessors()
+    outputFormats = listOf("HTML", "XML")
+    timestampedReports = false
+    // 性質ベースの試験は件数を減らして実行時間を抑える
+    jvmArgs = listOf("-Dbizcal.invariant.cases=40")
 }
 
 tasks.check {

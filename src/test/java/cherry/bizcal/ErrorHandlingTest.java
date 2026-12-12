@@ -133,4 +133,16 @@ class ErrorHandlingTest {
                 .reloadInterval(Duration.ZERO).build())
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void 有効範囲の直後の業務年月() {
+        // 有効範囲の末日 2027-12-31 が 2027-12 の締め日。2028-01 は答えられない
+        assertThatThrownBy(() -> bizcal.lastDayOfYearMonth(YearMonth.of(2028, 1)))
+                .isInstanceOf(OutOfCoverageException.class);
+        assertThatThrownBy(() -> bizcal.firstDayOfYearMonth(YearMonth.of(2028, 1)))
+                .isInstanceOf(OutOfCoverageException.class);
+        // 有効範囲の直前の業務年月も答えられない
+        assertThatThrownBy(() -> bizcal.lastDayOfYearMonth(YearMonth.of(2021, 12)))
+                .isInstanceOf(OutOfCoverageException.class);
+    }
 }
