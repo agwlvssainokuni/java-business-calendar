@@ -15,6 +15,7 @@ SCRIPTS = [
     "record_source.py",
     "daylight_saving.py",
     "performance.py",
+    "examples.py",
 ]
 
 here = Path(__file__).resolve().parent

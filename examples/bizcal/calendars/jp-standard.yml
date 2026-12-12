@@ -1,0 +1,24 @@
+# 典型的な事務部門のカレンダー
+#
+# - 土日・祝日・年末年始（12/29〜1/3）は休業
+# - 業務日付は時計で決める（0 時に日替わり）
+# - 業務年月は月末締め（暦月と同じ）
+# - 業務年は 4 月始まり（会計年度）
+id: jp-standard
+timezone: Asia/Tokyo
+coverage: {from: 2020-01-01, to: 2050-12-31}
+
+businessDate:
+  source: clock
+
+workdays:
+  weekdays: [MON, TUE, WED, THU, FRI]
+  holidaySets: [jp-national, jp-year-end]
+
+months:
+  rules:
+    - {closing: {day: end}}
+
+years:
+  rules:
+    - {startMonth: 4}

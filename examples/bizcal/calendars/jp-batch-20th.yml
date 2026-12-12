@@ -1,0 +1,28 @@
+# 日替わりバッチで業務日付を進める、20 日締めのカレンダー
+#
+# - 土日・祝日・年末年始（12/29〜1/3）は休業
+# - 業務日付は日替わり処理が BusinessDateStore に設定する（managed）
+# - 業務年月は 20 日締め。20 日が休業日なら前営業日に締める
+# - 業務年は 4 月始まり（会計年度）
+#
+# 有効範囲の末日を 2050-12-20 にしているのは、2051-01 の締め日（1/20 から前営業日へ補正）が
+# 休日セットの有効範囲（〜2050-12-31）の外の営業日に依存し、2050-12-21〜31 がどの業務年月に
+# 属するか確定しないため。休日セットを延ばしたら、合わせて延ばす。
+id: jp-batch-20th
+timezone: Asia/Tokyo
+coverage: {from: 2020-01-01, to: 2050-12-20}
+
+businessDate:
+  source: managed
+
+workdays:
+  weekdays: [MON, TUE, WED, THU, FRI]
+  holidaySets: [jp-national, jp-year-end]
+
+months:
+  rules:
+    - {closing: {day: 20, adjust: preceding}}
+
+years:
+  rules:
+    - {startMonth: 4}

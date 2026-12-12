@@ -17,6 +17,7 @@ JUnit テストを、縦軸に条件（IN）と確認事項（OU）、横軸に�
 | [RecordSourceValidationTest.md](RecordSourceValidationTest.md) | `RecordSourceValidationTest` | 12 | YAML 以外の供給元から届く値の検証 |
 | [DaylightSavingTimeTest.md](DaylightSavingTimeTest.md) | `DaylightSavingTimeTest` | 14 | 夏時間のあるタイムゾーンでの業務日付・業務日時 |
 | [PerformanceTest.md](PerformanceTest.md) | `PerformanceTest` | 8 | 計算量とメモリ量 |
+| [ExamplesTest.md](ExamplesTest.md) | `ExamplesTest` | 5 | 定義例（日本の祝日・年末年始・典型的なカレンダー） |
 
 各ファイルの「3. 変換メモ」で、未網羅や `[要確認]` を挙げている。
 
@@ -45,3 +46,4 @@ python3 docs/pcl/scripts/reload.py              # 1ファイルだけ
 | `record_source.py` | `RecordSourceValidationTest.md` |
 | `daylight_saving.py` | `DaylightSavingTimeTest.md` |
 | `performance.py` | `PerformanceTest.md` |
+| `examples.py` | `ExamplesTest.md` |
