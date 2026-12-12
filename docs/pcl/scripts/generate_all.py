@@ -9,6 +9,7 @@ SCRIPTS = [
     "definition_validation.py",
     "reload.py",
     "invariant.py",
+    "architecture.py",
 ]
 
 here = Path(__file__).resolve().parent
