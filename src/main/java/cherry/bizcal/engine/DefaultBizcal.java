@@ -19,39 +19,20 @@ package cherry.bizcal.engine;
 import cherry.bizcal.AdjustMethod;
 import cherry.bizcal.Bizcal;
 import cherry.bizcal.BizcalListener;
-import cherry.bizcal.BusinessDateUnavailableException;
-import cherry.bizcal.CalendarDefinitionException;
-import cherry.bizcal.CalendarNotFoundException;
-import cherry.bizcal.DefinitionError;
 import cherry.bizcal.ReloadResult;
-import cherry.bizcal.definition.BusinessDateSource;
-import cherry.bizcal.definition.CalendarDefinitions;
-import cherry.bizcal.internal.CalendarCompiler;
 import cherry.bizcal.internal.CompiledCalendar;
 import cherry.bizcal.spi.BusinessDateStore;
 import cherry.bizcal.spi.CalendarSource;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.time.Year;
 import java.time.YearMonth;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
-import java.time.zone.ZoneOffsetTransition;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * {@link Bizcal} の標準実装。
@@ -70,59 +51,20 @@ import org.slf4j.LoggerFactory;
  */
 public final class DefaultBizcal implements Bizcal, AutoCloseable {
 
-    private static final Logger LOG = LoggerFactory.getLogger(DefaultBizcal.class);
-
-    /** 不変のスナップショット。 */
-    private record Snapshot(Map<String, CompiledCalendar> calendars, CalendarDefinitions definitions,
-            Optional<String> fingerprint) {
-    }
-
-    private final CalendarSource source;
     private final String defaultCalendar;
-    private final @Nullable BusinessDateStore businessDateStore;
-    private final Clock clock;
-    private final List<BizcalListener> listeners;
-    private final @Nullable ScheduledExecutorService scheduler;
-
-    private volatile Snapshot snapshot;
+    private final BusinessDateResolver businessDates;
+    private final SnapshotHolder snapshots;
 
     private DefaultBizcal(Builder b) {
-        this.source = requireArg(b.source, "source");
         this.defaultCalendar = requireArg(b.defaultCalendar, "defaultCalendar");
-        this.businessDateStore = b.businessDateStore;
-        this.clock = b.clock;
-        this.listeners = List.copyOf(b.listeners);
-
-        Optional<String> fingerprint = source.fingerprint();
-        this.snapshot = createSnapshot(source.load(), fingerprint);
-
-        if (b.reloadInterval != null) {
-            this.scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
-                Thread t = new Thread(r, "bizcal-reload");
-                t.setDaemon(true);
-                return t;
-            });
-            long millis = b.reloadInterval.toMillis();
-            var _ = scheduler.scheduleWithFixedDelay(this::reloadQuietly, millis, millis, TimeUnit.MILLISECONDS);
-        } else {
-            this.scheduler = null;
-        }
+        this.businessDates = new BusinessDateResolver(b.clock, b.businessDateStore);
+        this.snapshots = new SnapshotHolder(requireArg(b.source, "source"), defaultCalendar,
+                businessDates.storeAvailable(), b.listeners, b.reloadInterval);
     }
 
     /** ビルダーを作る。 */
     public static Builder builder() {
         return new Builder();
-    }
-
-    // ---- 読み込み・反映 ----
-
-    private Snapshot createSnapshot(CalendarDefinitions definitions, Optional<String> fingerprint) {
-        Map<String, CompiledCalendar> calendars = CalendarCompiler.compile(definitions, businessDateStore != null);
-        if (!calendars.containsKey(defaultCalendar)) {
-            throw new CalendarDefinitionException(List.of(new DefinitionError("(設定)", "defaultCalendar",
-                    "標準カレンダーが定義されていません: " + defaultCalendar)));
-        }
-        return new Snapshot(calendars, definitions, fingerprint);
     }
 
     /**
@@ -133,63 +75,28 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
      *
      * @return 結果
      */
-    public synchronized ReloadResult reload() {
-        ReloadResult result;
-        try {
-            Snapshot current = snapshot;
-            Optional<String> fingerprint = source.fingerprint();
-            if (fingerprint.isPresent() && fingerprint.equals(current.fingerprint())) {
-                result = ReloadResult.unchanged();
-            } else {
-                CalendarDefinitions definitions = source.load();
-                if (definitions.equals(current.definitions())) {
-                    snapshot = new Snapshot(current.calendars(), current.definitions(), fingerprint);
-                    result = ReloadResult.unchanged();
-                } else {
-                    snapshot = createSnapshot(definitions, fingerprint);
-                    result = ReloadResult.applied();
-                    LOG.info("業務カレンダーの定義を読み直しました");
-                }
-            }
-        } catch (RuntimeException e) {
-            result = ReloadResult.failed(e);
-            LOG.error("業務カレンダーの定義の読み直しに失敗したため、直前の定義を使い続けます", e);
-        }
-        for (BizcalListener listener : listeners) {
-            try {
-                listener.onReload(result);
-            } catch (RuntimeException e) {
-                LOG.warn("読み直しの通知に失敗しました", e);
-            }
-        }
-        return result;
-    }
-
-    private void reloadQuietly() {
-        try {
-            reload();
-        } catch (Throwable t) {
-            LOG.error("業務カレンダーの定義の変更確認に失敗しました", t);
-        }
+    public ReloadResult reload() {
+        return snapshots.reload();
     }
 
     /** 一定間隔の変更確認を止める。 */
     @Override
     public void close() {
-        if (scheduler != null) {
-            scheduler.shutdownNow();
-        }
+        snapshots.close();
     }
 
     // ---- 補助 ----
 
     private CompiledCalendar calendar(String name) {
-        requireArg(name, "name");
-        CompiledCalendar c = snapshot.calendars().get(name);
-        if (c == null) {
-            throw new CalendarNotFoundException(name);
-        }
-        return c;
+        return snapshots.calendar(requireArg(name, "name"));
+    }
+
+    private LocalDate today(CompiledCalendar c) {
+        return businessDates.today(c);
+    }
+
+    private LocalDateTime now(CompiledCalendar c) {
+        return businessDates.now(c);
     }
 
     private static <T> T requireArg(@Nullable T value, String name) {
@@ -203,71 +110,6 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
         if (n < 1) {
             throw new IllegalArgumentException("営業日数は 1 以上で指定してください: " + n);
         }
-    }
-
-    private LocalDate today(CompiledCalendar c) {
-        if (c.businessDateSource() == BusinessDateSource.MANAGED) {
-            return managedDate(c);
-        }
-        return clockDate(clock.instant(), c.timezone(), c.dayStart());
-    }
-
-    /**
-     * {@code clock} 方式の業務日付。現在時刻から日替わり時刻を引いた日時の日付を基本とする。
-     *
-     * <p>夏時間の境目では、壁時計の時刻の計算だけだと業務日付が戻ることがある（日替わり時刻が1日に2回来る日）。
-     * そこで、業務日付が時間とともに戻らないよう、実際に日替わりする瞬間と比べて補正する。</p>
-     * <ul>
-     * <li>日替わり時刻が2回ある日は、1回目で日替わりする。</li>
-     * <li>日替わり時刻が存在しない日は、時計がその時刻を飛び越えた瞬間（夏時間の開始）に日替わりする。</li>
-     * </ul>
-     */
-    static LocalDate clockDate(Instant instant, ZoneId zone, LocalTime dayStart) {
-        LocalDate date = LocalDateTime.ofInstant(instant, zone).minusNanos(dayStart.toNanoOfDay()).toLocalDate();
-        if (!instant.isBefore(dayStartInstant(date.plusDays(1), zone, dayStart))) {
-            return date.plusDays(1);
-        }
-        if (instant.isBefore(dayStartInstant(date, zone, dayStart))) {
-            return date.minusDays(1);
-        }
-        return date;
-    }
-
-    /** 業務日付 date が始まる瞬間。 */
-    private static Instant dayStartInstant(LocalDate date, ZoneId zone, LocalTime dayStart) {
-        LocalDateTime local = date.atTime(dayStart);
-        ZoneOffsetTransition transition = zone.getRules().getTransition(local);
-        if (transition != null && transition.isGap()) {
-            return transition.getInstant();
-        }
-        // 2回ある時刻は早い方（夏時間のオフセット）
-        return ZonedDateTime.ofLocal(local, zone, null).toInstant();
-    }
-
-    private LocalDateTime now(CompiledCalendar c) {
-        Instant instant = clock.instant();
-        LocalDateTime local = LocalDateTime.ofInstant(instant, c.timezone());
-        if (c.businessDateSource() == BusinessDateSource.MANAGED) {
-            return LocalDateTime.of(managedDate(c), local.toLocalTime());
-        }
-        return local;
-    }
-
-    private LocalDate managedDate(CompiledCalendar c) {
-        BusinessDateStore store = businessDateStore;
-        if (store == null) {
-            throw new BusinessDateUnavailableException(c.id(), "BusinessDateStore が設定されていません", null);
-        }
-        Optional<LocalDate> date;
-        try {
-            date = store.getBusinessDate(c.id());
-        } catch (RuntimeException e) {
-            throw new BusinessDateUnavailableException(c.id(), "保存先からの取得に失敗しました", e);
-        }
-        if (date == null || date.isEmpty()) {
-            throw new BusinessDateUnavailableException(c.id(), "保存先に業務日付がありません", null);
-        }
-        return date.get();
     }
 
     // ---- 問い合わせ ----
@@ -664,7 +506,7 @@ public final class DefaultBizcal implements Bizcal, AutoCloseable {
          * 定義を読み込み、検証して作る。
          *
          * @return インスタンス
-         * @throws CalendarDefinitionException 定義エラーがある場合（すべてのエラーを含む）
+         * @throws cherry.bizcal.CalendarDefinitionException 定義エラーがある場合（すべてのエラーを含む）
          */
         public DefaultBizcal build() {
             requireArg(source, "source");
