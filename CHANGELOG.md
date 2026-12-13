@@ -1,5 +1,16 @@
 # 変更履歴
 
+## 0.0.1（2026-12-13）
+
+### 変更
+
+- `BusinessDateStore` の実装が `Optional` の代わりに `null` を返した場合、`BusinessDateUnavailableException` のメッセージを「保存先からの取得に失敗しました」とし、原因に `NullPointerException` を持たせるようにした（以前は「保存先に業務日付がありません」）。例外の型は変わらない
+
+### 内部
+
+- IDE の警告を解消（`getFirst`/`getLast`、`@Serial`、未使用パラメーターの `_` など）。テストのパッケージも `@NullMarked` にした
+- テストを追加：保存先の実装が `null` を返す場合
+
 ## 0.0.0（2026-12-13）
 
 最初のリリース。
