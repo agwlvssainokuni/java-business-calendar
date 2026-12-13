@@ -8,6 +8,7 @@ rows = [
  ("IN-1.4", "managed、保存先に業務日付なし"),
  ("IN-1.5", "managed、保存先の取得で例外が発生"),
  ("IN-1.6", "managed、BusinessDateStore を設定しない"),
+ ("IN-1.8", "managed、保存先の実装が Optional の代わりに null を返す（契約違反）"),
  ("IN-1.7", "managed、保存先の業務日付が有効範囲外（2030-01-01）"),
  ("IN-2", "時計（東京時間を指す固定の Clock。Clock 自体のゾーンは UTC）"),
  ("IN-2.1", "2024-06-02 04:59:59（日替わり時刻の1秒前）"),
@@ -54,6 +55,7 @@ rows = [
  ("OU-4.1", "BusinessDateUnavailableException"),
  ("OU-4.2", "原因の例外（IllegalStateException）を保持する"),
  ("OU-4.6", "getCalendarName() がカレンダー名"),
+ ("OU-4.7", "メッセージが「保存先からの取得に失敗しました」、原因の例外（NullPointerException）を保持する"),
  ("OU-4.3", "CalendarDefinitionException（メッセージに BusinessDateStore を含む）"),
  ("OU-4.4", "OutOfCoverageException"),
  ("OU-4.5", "例外のメッセージにカレンダー名と有効範囲を含む"),
@@ -82,6 +84,7 @@ cols = [
  ("C20", "`managed方式_業務日付が有効範囲外`（today）", ["IN-1.7", "IN-3.1", "OU-1.4"]),
  ("C21", "`managed方式_業務日付が有効範囲外`（yearMonth）", ["IN-1.7", "IN-3.4", "OU-4.4"]),
  ("C22", "`JVMの既定タイムゾーンに依存しない` — 3 つのタイムゾーンで同じ結果", ["IN-1.2", "IN-2.9", "IN-3.1", "IN-3.3", "IN-4.2", "OU-1.5"]),
+ ("C23", "`managed方式_保存先の実装がnullを返す` — 取得の失敗として扱う", ["IN-1.8", "IN-3.1", "OU-4.1", "OU-4.6", "OU-4.7"]),
 ]
 
 memo = [
@@ -95,6 +98,6 @@ memo = [
 spec = [
  "対象: `DefaultBizcal` の業務日付・業務日時（`today` / `now`）と、日付を省略した問い合わせ。",
  "定義: Asia/Tokyo、有効範囲 2024-01-01〜2025-12-31、月〜金営業、休日セットなし、月末締め、4月開始。業務日付の方式だけを列ごとに変える。",
- "managed 方式の保存先は `InMemoryBusinessDateStore`（C10〜C12）または例外を送出する匿名実装（C13）。",
+ "managed 方式の保存先は `InMemoryBusinessDateStore`（C10〜C12）または例外を送出する匿名実装（C13）、null を返す匿名実装（C23）。",
 ]
 write("BusinessDateTest.md", emit("業務日付・業務日時（BusinessDateTest）", "cherry.bizcal.BusinessDateTest", spec, rows, cols, memo))

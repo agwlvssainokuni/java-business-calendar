@@ -142,6 +142,29 @@ class BusinessDateTest {
     }
 
     @Test
+    void managed方式_保存先の実装がnullを返す() {
+        var f = fixture("source: managed");
+        BusinessDateStore returnsNull = new BusinessDateStore() {
+            // 契約違反の実装を模す（Optional の代わりに null を返す）
+            @Override
+            @SuppressWarnings({"NullAway", "DataFlowIssue"})
+            public Optional<LocalDate> getBusinessDate(String calendarId) {
+                return null;
+            }
+
+            @Override
+            public void setBusinessDate(String calendarId, LocalDate date) {
+            }
+        };
+        var b = DefaultBizcal.builder().source(f.source()).defaultCalendar("test")
+                .businessDateStore(returnsNull).build();
+        assertThatThrownBy(b::today).isInstanceOfSatisfying(BusinessDateUnavailableException.class,
+                        e -> assertThat(e.getCalendarName()).isEqualTo("test"))
+                .hasMessageContaining("保存先からの取得に失敗しました")
+                .hasCauseInstanceOf(NullPointerException.class);
+    }
+
+    @Test
     void managed方式なのに保存先がない() {
         var f = fixture("source: managed");
         assertThatThrownBy(() -> DefaultBizcal.builder().source(f.source()).defaultCalendar("test").build())
