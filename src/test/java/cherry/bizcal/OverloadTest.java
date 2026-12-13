@@ -54,7 +54,10 @@ class OverloadTest {
     @TempDir
     static Path dir;
 
+    // @BeforeAll で設定する（@TempDir の後でなければ作れない）。NullAway は @BeforeAll を初期化として扱う。
+    @SuppressWarnings("NotNullFieldNotInitialized")
     private static DefaultBizcal alphaDefault;
+    @SuppressWarnings("NotNullFieldNotInitialized")
     private static DefaultBizcal betaDefault;
 
     /** 1種類の問い合わせ。名前なし版・名前あり版と、日付を省略した版なら日付を指定した版との対応。 */

@@ -25,24 +25,17 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.Year;
 import java.time.YearMonth;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /** examples/bizcal の定義例が読み込めて、代表的な日付で期待どおりに答えること。 */
 class ExamplesTest {
 
-    private static DefaultBizcal bizcal;
-    private static InMemoryBusinessDateStore store;
-
-    @BeforeAll
-    static void load() {
-        store = new InMemoryBusinessDateStore();
-        bizcal = DefaultBizcal.builder()
-                .source(new YamlCalendarSource(Path.of("examples/bizcal")))
-                .defaultCalendar("jp-standard")
-                .businessDateStore(store)
-                .build();
-    }
+    private static final InMemoryBusinessDateStore store = new InMemoryBusinessDateStore();
+    private static final DefaultBizcal bizcal = DefaultBizcal.builder()
+            .source(new YamlCalendarSource(Path.of("examples/bizcal")))
+            .defaultCalendar("jp-standard")
+            .businessDateStore(store)
+            .build();
 
     @Test
     void 国民の祝日と休日() {
