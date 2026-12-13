@@ -187,7 +187,7 @@ class ReloadTest {
         var f = new YamlFixture(dir).holidaySet("jp-national", YamlFixture.JP_NATIONAL).calendar("test", calendar("20"));
         List<ReloadResult> notified = new CopyOnWriteArrayList<>();
         var b = DefaultBizcal.builder().source(f.source()).defaultCalendar("test")
-                .listener(r -> {
+                .listener(_ -> {
                     throw new IllegalStateException("通知先の不具合");
                 })
                 .listener(notified::add)

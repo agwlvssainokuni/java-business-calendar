@@ -15,6 +15,7 @@
  */
 package cherry.bizcal.internal;
 
+import java.io.Serial;
 import cherry.bizcal.definition.ClosingRule;
 import cherry.bizcal.definition.DateRange;
 import cherry.bizcal.definition.MonthRule;
@@ -43,6 +44,7 @@ final class MonthBoundaryBuilder {
 
     /** 締め日を確定できない、または単調でない。メッセージは利用者向け。 */
     static final class BoundaryException extends Exception {
+        @Serial
         private static final long serialVersionUID = 1L;
 
         BoundaryException(String message) {
@@ -122,7 +124,7 @@ final class MonthBoundaryBuilder {
                 throw new BoundaryException("有効範囲の末日 " + to + " 以降に締め日がある業務年月が見つかりません");
             }
             YearMonth prevMonth = m;
-            Bound prev = bounds.get(bounds.size() - 1);
+            Bound prev = bounds.getLast();
             m = m.plusMonths(1);
             b = closing(m);
 
@@ -160,7 +162,7 @@ final class MonthBoundaryBuilder {
     }
 
     private MonthRule monthRule(YearMonth m) {
-        MonthRule rule = rules.get(0);
+        MonthRule rule = rules.getFirst();
         for (int i = 1; i < rules.size() && !Objects.requireNonNull(rules.get(i).from()).isAfter(m); i++) {
             rule = rules.get(i);
         }

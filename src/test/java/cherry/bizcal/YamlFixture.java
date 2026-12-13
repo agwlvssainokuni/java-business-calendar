@@ -23,12 +23,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /** 試験用に YAML の定義ファイルを書き出す。 */
-final class YamlFixture {
+record YamlFixture(Path basedir) {
 
-    final Path basedir;
-
-    YamlFixture(Path basedir) {
-        this.basedir = basedir;
+    YamlFixture {
         try {
             Files.createDirectories(basedir.resolve("calendars"));
             Files.createDirectories(basedir.resolve("holiday-sets"));

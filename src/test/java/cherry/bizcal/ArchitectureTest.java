@@ -29,7 +29,6 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import org.jspecify.annotations.NullMarked;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /** パッケージ構成と依存関係の規則。 */
@@ -42,14 +41,9 @@ class ArchitectureTest {
     private static final String INTERNAL = "cherry.bizcal.internal..";
     private static final String ENGINE = "cherry.bizcal.engine..";
 
-    private static JavaClasses classes;
-
-    @BeforeAll
-    static void importClasses() {
-        classes = new ClassFileImporter()
-                .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-                .importPackages(ROOT);
-    }
+    private static final JavaClasses classes = new ClassFileImporter()
+            .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+            .importPackages(ROOT);
 
     @Test
     void パッケージ間に循環依存がない() {
@@ -94,7 +88,7 @@ class ArchitectureTest {
     void definitionはrecordかenumだけ() {
         classes().that().resideInAPackage(DEFINITION).and().areTopLevelClasses()
                 .and().doNotHaveSimpleName("package-info")
-                .should(new ArchCondition<JavaClass>("be a record or an enum") {
+                .should(new ArchCondition<>("be a record or an enum") {
                     @Override
                     public void check(JavaClass item, ConditionEvents events) {
                         boolean ok = item.reflect().isRecord() || item.isEnum();
@@ -139,7 +133,7 @@ class ArchitectureTest {
 
     @Test
     void すべてのパッケージがNullMarked() {
-        classes().should(new ArchCondition<JavaClass>("reside in a @NullMarked package") {
+        classes().should(new ArchCondition<>("reside in a @NullMarked package") {
             @Override
             public void check(JavaClass item, ConditionEvents events) {
                 boolean ok = item.getPackage().isAnnotatedWith(NullMarked.class);

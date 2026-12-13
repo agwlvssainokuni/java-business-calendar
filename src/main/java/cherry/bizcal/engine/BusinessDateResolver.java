@@ -27,7 +27,6 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.zone.ZoneOffsetTransition;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -104,15 +103,16 @@ final class BusinessDateResolver {
         if (s == null) {
             throw new BusinessDateUnavailableException(c.id(), "BusinessDateStore が設定されていません", null);
         }
-        Optional<LocalDate> date;
+        LocalDate date;
         try {
-            date = s.getBusinessDate(c.id());
+            // 実装が null を返した場合も、取得の失敗として扱う。
+            date = s.getBusinessDate(c.id()).orElse(null);
         } catch (RuntimeException e) {
             throw new BusinessDateUnavailableException(c.id(), "保存先からの取得に失敗しました", e);
         }
-        if (date == null || date.isEmpty()) {
+        if (date == null) {
             throw new BusinessDateUnavailableException(c.id(), "保存先に業務日付がありません", null);
         }
-        return date.get();
+        return date;
     }
 }

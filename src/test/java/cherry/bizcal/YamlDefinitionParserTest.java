@@ -20,7 +20,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import cherry.bizcal.definition.CalendarDefinition;
 import cherry.bizcal.definition.CalendarDefinitions;
+import cherry.bizcal.definition.HolidaySetDefinition;
 import cherry.bizcal.yaml.YamlCalendarSource;
 import cherry.bizcal.yaml.YamlDefinitionParser;
 import java.nio.file.Files;
@@ -67,7 +69,7 @@ class YamlDefinitionParserTest {
                 () -> YamlDefinitionParser.parseCalendar("calendars/test.yml", "test", yaml.text()));
         assertThat(e).as("CalendarDefinitionException が送出されること").isNotNull();
         assertThat(e.getErrors()).hasSize(1);
-        return e.getErrors().get(0);
+        return e.getErrors().getFirst();
     }
 
     private static DefinitionError singleHolidaySetError(YamlText yaml) {
@@ -75,7 +77,7 @@ class YamlDefinitionParserTest {
                 () -> YamlDefinitionParser.parseHolidaySet("holiday-sets/hs.yml", "hs", yaml.text()));
         assertThat(e).as("CalendarDefinitionException が送出されること").isNotNull();
         assertThat(e.getErrors()).hasSize(1);
-        return e.getErrors().get(0);
+        return e.getErrors().getFirst();
     }
 
     @Test
@@ -211,8 +213,8 @@ class YamlDefinitionParserTest {
         f.write("calendars/README.txt", "メモ");
         Files.createDirectories(dir.resolve("calendars/archive.yml"));
         CalendarDefinitions defs = new YamlCalendarSource(dir).load();
-        assertThat(defs.calendars()).extracting(c -> c.id()).containsExactly("test");
-        assertThat(defs.holidaySets()).extracting(h -> h.id()).containsExactly("hs");
+        assertThat(defs.calendars()).extracting(CalendarDefinition::id).containsExactly("test");
+        assertThat(defs.holidaySets()).extracting(HolidaySetDefinition::id).containsExactly("hs");
     }
 
     @Test

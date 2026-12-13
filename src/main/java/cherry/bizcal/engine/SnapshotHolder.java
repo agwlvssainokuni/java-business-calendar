@@ -27,7 +27,6 @@ import cherry.bizcal.spi.CalendarSource;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -44,11 +43,12 @@ import org.slf4j.LoggerFactory;
 final class SnapshotHolder implements AutoCloseable {
 
     /** ロガー名は利用者向けに公開している DefaultBizcal のものを使う（README に記載）。 */
+    @SuppressWarnings("LoggerInitializedWithForeignClass")
     private static final Logger LOG = LoggerFactory.getLogger(DefaultBizcal.class);
 
     /** 不変のスナップショット。 */
     private record Snapshot(Map<String, CompiledCalendar> calendars, CalendarDefinitions definitions,
-            Optional<String> fingerprint) {
+            @Nullable String fingerprint) {
     }
 
     private final CalendarSource source;
@@ -71,7 +71,7 @@ final class SnapshotHolder implements AutoCloseable {
         this.storeAvailable = storeAvailable;
         this.listeners = List.copyOf(listeners);
 
-        Optional<String> fingerprint = source.fingerprint();
+        String fingerprint = source.fingerprint().orElse(null);
         this.snapshot = createSnapshot(source.load(), fingerprint);
 
         if (reloadInterval != null) {
@@ -96,7 +96,7 @@ final class SnapshotHolder implements AutoCloseable {
         return c;
     }
 
-    private Snapshot createSnapshot(CalendarDefinitions definitions, Optional<String> fingerprint) {
+    private Snapshot createSnapshot(CalendarDefinitions definitions, @Nullable String fingerprint) {
         Map<String, CompiledCalendar> calendars = CalendarCompiler.compile(definitions, storeAvailable);
         if (!calendars.containsKey(defaultCalendar)) {
             throw new CalendarDefinitionException(List.of(new DefinitionError("(設定)", "defaultCalendar",
@@ -110,8 +110,8 @@ final class SnapshotHolder implements AutoCloseable {
         ReloadResult result;
         try {
             Snapshot current = snapshot;
-            Optional<String> fingerprint = source.fingerprint();
-            if (fingerprint.isPresent() && fingerprint.equals(current.fingerprint())) {
+            String fingerprint = source.fingerprint().orElse(null);
+            if (fingerprint != null && fingerprint.equals(current.fingerprint())) {
                 result = ReloadResult.unchanged();
             } else {
                 CalendarDefinitions definitions = source.load();

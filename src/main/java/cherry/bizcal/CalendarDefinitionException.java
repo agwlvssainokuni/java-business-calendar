@@ -28,7 +28,8 @@ public class CalendarDefinitionException extends BizcalException {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    @SuppressWarnings("serial")
+    // javac の -Xlint:serial に必要（IntelliJ は冗長と判定するが誤り）
+    @SuppressWarnings({"serial", "RedundantSuppression"})
     private final List<DefinitionError> errors;
 
     public CalendarDefinitionException(List<DefinitionError> errors) {

@@ -70,9 +70,9 @@ final class TestDefinitions {
     static final class CalendarBuilder {
         private final String id;
         private String origin;
-        private ZoneId timezone = ZoneId.of("Asia/Tokyo");
+        private final ZoneId timezone = ZoneId.of("Asia/Tokyo");
         private DateRange coverage = new DateRange(LocalDate.of(2024, 1, 1), LocalDate.of(2025, 12, 31));
-        private BusinessDateDefinition businessDate = new BusinessDateDefinition(BusinessDateSource.CLOCK, null);
+        private final BusinessDateDefinition businessDate = new BusinessDateDefinition(BusinessDateSource.CLOCK, null);
         private List<DayOfWeek> weekdays = List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
                 DayOfWeek.THURSDAY, DayOfWeek.FRIDAY);
         private List<String> holidaySets = List.of();

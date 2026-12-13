@@ -143,7 +143,7 @@ public final class YamlDefinitionParser {
                 .setSchema(new FailsafeSchema())
                 // FailsafeSchema には null の構築方法がないため、空の値（"key:"）や空の文書を null として読む。
                 // 空の値は、項目ごとに「値がありません」として報告する。
-                .setTagConstructors(Map.of(Tag.NULL, node -> null))
+                .setTagConstructors(Map.of(Tag.NULL, _ -> null))
                 .setAllowDuplicateKeys(false)
                 .setMaxAliasesForCollections(10)
                 .build();
@@ -510,7 +510,7 @@ public final class YamlDefinitionParser {
         if (v instanceof String s && !s.isEmpty()) {
             return s;
         }
-        if (v == null || (v instanceof String s && s.isEmpty())) {
+        if (v == null || v instanceof String) {
             error(path, "値がありません");
         } else {
             error(path, "単一の値で指定してください");

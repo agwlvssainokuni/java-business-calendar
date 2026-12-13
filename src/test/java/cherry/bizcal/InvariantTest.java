@@ -172,7 +172,7 @@ class InvariantTest {
             if (closingExceptions.containsKey(m)) {
                 return closingExceptions.get(m);
             }
-            MonthRule rule = monthRules.get(0);
+            MonthRule rule = monthRules.getFirst();
             for (MonthRule r : monthRules) {
                 if (r.from() != null && !r.from().isAfter(m)) {
                     rule = r;
@@ -201,7 +201,7 @@ class InvariantTest {
         }
 
         YearMonth startOfYear(int y) {
-            int sm = yearRules.get(0).startMonth();
+            int sm = yearRules.getFirst().startMonth();
             for (YearRule r : yearRules) {
                 if (r.from() != null && r.from().getValue() <= y) {
                     sm = r.startMonth();
