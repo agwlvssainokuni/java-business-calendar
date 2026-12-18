@@ -50,7 +50,7 @@ JAR だけを取得した場合は、依存ライブラリをアプリケーシ�
 
 ```kotlin
 dependencies {
-    implementation(files("libs/business-calendar-0.0.1.jar"))
+    implementation(files("libs/business-calendar-0.0.2.jar"))
     implementation("org.snakeyaml:snakeyaml-engine:3.2")
     implementation("org.slf4j:slf4j-api:2.0.20")
     implementation("org.jspecify:jspecify:1.0.1")
