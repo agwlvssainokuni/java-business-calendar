@@ -136,7 +136,7 @@ public final class YamlCalendarSource implements CalendarSource {
                     errors.add(new DefinitionError(dir + "/" + name, "", "拡張子は .yml にしてください"));
                 }
             }
-            return files;
+            return List.copyOf(files);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
