@@ -1,6 +1,9 @@
 # business-calendar
 
 [![CI](https://github.com/agwlvssainokuni/java-business-calendar/actions/workflows/ci.yml/badge.svg)](https://github.com/agwlvssainokuni/java-business-calendar/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/agwlvssainokuni/java-business-calendar)](https://github.com/agwlvssainokuni/java-business-calendar/releases/latest)
+[![License](https://img.shields.io/github/license/agwlvssainokuni/java-business-calendar)](LICENSE)
+[![Java](https://img.shields.io/badge/Java-25%2B-blue)](https://openjdk.org/projects/jdk/25/)
 
 業務システムの日付計算を「業務上の暦」に従わせるための Java ライブラリです。
 業務日付・業務日時、締め日で区切る業務年月、開始月で区切る業務年、営業日の判定と計算を、
